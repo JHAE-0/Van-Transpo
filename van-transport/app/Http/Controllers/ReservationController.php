@@ -1,0 +1,357 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Reservation;
+use App\Models\Trip;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+
+class ReservationController extends Controller
+{
+    /**
+     * Unambiguous alphabet excluding 0, O, 1, I.
+     */
+    private const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+    private const CODE_LENGTH = 6;
+
+    /**
+     * Show reservation form for a trip and date.
+     */
+    public function create(Request $request, Trip $trip): View|RedirectResponse
+    {
+        $user = $request->user();
+
+        if (! $user->phone) {
+            return redirect()->route('stops.show', $trip->stop_id)
+                ->with('error', 'Only student accounts with a mobile number can reserve seats.');
+        }
+
+        $timezone = 'Asia/Manila';
+        $today = now()->setTimezone($timezone)->startOfDay();
+        $maxDays = config('transport.max_days_ahead', 7);
+        $maxDate = $today->copy()->addDays($maxDays);
+
+        $selectedDateStr = $request->query('date', $today->toDateString());
+        try {
+            $travelDate = Carbon::parse($selectedDateStr, $timezone)->startOfDay();
+        } catch (\Throwable $e) {
+            $travelDate = $today->copy();
+        }
+
+        if ($travelDate->isBefore($today) || $travelDate->isAfter($maxDate)) {
+            return redirect()->route('stops.show', $trip->stop_id)
+                ->with('error', "Travel date must be between {$today->format('M j')} and {$maxDate->format('M j, Y')}.");
+        }
+
+        if (! $trip->is_active) {
+            return redirect()->route('stops.show', $trip->stop_id)
+                ->with('error', 'This trip schedule is currently inactive.');
+        }
+
+        $isoWeekday = (int) $travelDate->format('N');
+        if (! $trip->runsOnWeekday($isoWeekday)) {
+            return redirect()->route('stops.show', $trip->stop_id)
+                ->with('error', "This trip does not operate on {$travelDate->format('l')}s.");
+        }
+
+        if ($trip->isPastCutoff($travelDate)) {
+            return redirect()->route('stops.show', $trip->stop_id)
+                ->with('error', 'Reservations for this departure have already closed (cutoff is 15 minutes prior to departure).');
+        }
+
+        $seatsLeft = $trip->seatsLeftForDate($travelDate);
+        if ($seatsLeft <= 0) {
+            return redirect()->route('stops.show', $trip->stop_id)
+                ->with('error', 'This trip is fully booked for the selected travel date.');
+        }
+
+        $occupiedSeats = Reservation::query()
+            ->where('trip_id', $trip->id)
+            ->where('travel_date', $travelDate->toDateString())
+            ->where('status', 'active')
+            ->whereNotNull('seat_number')
+            ->pluck('seat_number')
+            ->map(fn ($seat) => (int) $seat)
+            ->all();
+
+        $trip->load('stop');
+
+        return view('reservations.reserve', [
+            'trip' => $trip,
+            'user' => $user,
+            'travelDate' => $travelDate,
+            'travelDateStr' => $travelDate->toDateString(),
+            'seatsLeft' => $seatsLeft,
+            'occupiedSeats' => $occupiedSeats,
+        ]);
+    }
+
+    /**
+     * Store a newly created reservation with lock to prevent overbooking.
+     */
+    public function store(Request $request, Trip $trip): RedirectResponse
+    {
+        $user = $request->user();
+
+        if (! $user->phone) {
+            return back()->with('error', 'Only student accounts with a mobile number can reserve seats.');
+        }
+
+        $timezone = 'Asia/Manila';
+        $today = now()->setTimezone($timezone)->startOfDay();
+        $maxDays = config('transport.max_days_ahead', 7);
+        $maxDate = $today->copy()->addDays($maxDays);
+
+        $validated = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d'],
+            'seat_number' => ['required', 'integer', 'min:1', 'max:'.$trip->capacity],
+        ]);
+
+        $travelDate = Carbon::parse($validated['date'], $timezone)->startOfDay();
+        $travelDateStr = $travelDate->toDateString();
+        $seatNumber = (int) $validated['seat_number'];
+
+        if ($travelDate->isBefore($today) || $travelDate->isAfter($maxDate)) {
+            return back()->withInput()->with('error', "Travel date must be between {$today->format('M j')} and {$maxDate->format('M j, Y')}.");
+        }
+
+        $normalizedContact = User::normalizePhone($user->phone);
+        $passengerName = $user->name;
+
+        try {
+            $reservation = DB::transaction(function () use ($trip, $user, $travelDate, $travelDateStr, $normalizedContact, $passengerName, $seatNumber) {
+                // Lock the trip row to serialize concurrent reservations for this trip
+                /** @var Trip $lockedTrip */
+                $lockedTrip = Trip::where('id', $trip->id)->lockForUpdate()->firstOrFail();
+
+                if (! $lockedTrip->is_active) {
+                    throw new \DomainException('This trip schedule is currently inactive.');
+                }
+
+                $isoWeekday = (int) $travelDate->format('N');
+                if (! $lockedTrip->runsOnWeekday($isoWeekday)) {
+                    throw new \DomainException("This trip does not operate on {$travelDate->format('l')}s.");
+                }
+
+                if ($lockedTrip->isPastCutoff($travelDate)) {
+                    throw new \DomainException('Reservations for this departure have closed (cutoff is 15 minutes before departure).');
+                }
+
+                // Count active reservations under lock
+                $activeReservationsCount = Reservation::where('trip_id', $lockedTrip->id)
+                    ->where('travel_date', $travelDateStr)
+                    ->where('status', 'active')
+                    ->count();
+
+                if ($activeReservationsCount >= $lockedTrip->capacity) {
+                    throw new \DomainException('Sorry, this trip has reached full capacity for the selected date.');
+                }
+
+                // Check duplicate active reservation for this account
+                $hasActiveBooking = Reservation::where('trip_id', $lockedTrip->id)
+                    ->where('travel_date', $travelDateStr)
+                    ->where('user_id', $user->id)
+                    ->where('status', 'active')
+                    ->exists();
+
+                if ($hasActiveBooking) {
+                    throw new \DomainException('You already hold an active reservation for this trip on the selected travel date.');
+                }
+
+                if ($seatNumber > $lockedTrip->capacity) {
+                    throw new \DomainException('That seat is no longer available for this trip.');
+                }
+
+                $hasSeatConflict = Reservation::where('trip_id', $lockedTrip->id)
+                    ->where('travel_date', $travelDateStr)
+                    ->where('status', 'active')
+                    ->where('seat_number', $seatNumber)
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($hasSeatConflict) {
+                    throw new \DomainException("Seat {$seatNumber} is already taken. Please choose another seat.");
+                }
+
+                $code = $this->generateUniqueCode();
+
+                return Reservation::create([
+                    'trip_id' => $lockedTrip->id,
+                    'user_id' => $user->id,
+                    'travel_date' => $travelDateStr,
+                    'name' => $passengerName,
+                    'contact_number' => $normalizedContact,
+                    'code' => $code,
+                    'status' => 'active',
+                    'seat_number' => $seatNumber,
+                ]);
+            });
+        } catch (\DomainException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        } catch (UniqueConstraintViolationException|QueryException $e) {
+            if (str_contains($e->getMessage(), 'reservations_unique_active_seat')) {
+                return back()->withInput()->with('error', 'That seat was just taken. Please choose another seat.');
+            }
+
+            if (str_contains($e->getMessage(), 'reservations_one_active_per')) {
+                return back()->withInput()->with('error', 'You already hold an active reservation for this trip on the selected travel date.');
+            }
+
+            return back()->withInput()->with('error', 'A reservation error occurred. Please try again.');
+        }
+
+        $trip->load('stop');
+
+        // Store confirmation data in session flash (not guessable by URL)
+        return redirect()->route('reservations.confirmation')->with([
+            'confirmed_reservation' => [
+                'code' => $reservation->code,
+                'name' => $reservation->name,
+                'contact_number' => $reservation->contact_number,
+                'seat_number' => $reservation->seat_number,
+                'destination' => $trip->destination,
+                'stop_name' => $trip->stop->name,
+                'travel_date' => $travelDate->format('l, F j, Y'),
+                'departure_time' => Carbon::parse($trip->departure_time)->format('h:i A'),
+                'fare' => number_format((float) $trip->fare, 2),
+            ],
+            'success' => 'Your seat has been successfully reserved!',
+        ]);
+    }
+
+    /**
+     * Show confirmation page from flash session only.
+     */
+    public function confirmation(): View|RedirectResponse
+    {
+        $confirmed = session('confirmed_reservation');
+
+        if (! $confirmed) {
+            return redirect()->route('reservations.my')
+                ->with('error', 'No recent reservation confirmation found in your session. You can view your reservations anytime from your account.');
+        }
+
+        return view('reservations.confirmation', [
+            'reservation' => $confirmed,
+        ]);
+    }
+
+    /**
+     * Show the authenticated student's reservations.
+     */
+    public function myReservations(Request $request): View
+    {
+        $user = $request->user();
+
+        $reservations = Reservation::with(['trip.stop'])
+            ->where('user_id', $user->id)
+            ->orderBy('travel_date')
+            ->get();
+
+        return view('reservations.my_reservations', $this->reservationsViewData($reservations, $user));
+    }
+
+    /**
+     * Legacy lookup endpoint kept for bookmarked links.
+     */
+    public function lookupForm(): RedirectResponse
+    {
+        return redirect()->route('reservations.my');
+    }
+
+    /**
+     * Cancel an active reservation belonging to the authenticated student.
+     */
+    public function cancel(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'size:6'],
+        ]);
+
+        $code = strtoupper(trim($validated['code']));
+
+        $reservation = Reservation::with('trip')
+            ->where('code', $code)
+            ->where('user_id', $request->user()->id)
+            ->first();
+
+        if (! $reservation) {
+            return back()->with('error', 'Reservation not found on your account.');
+        }
+
+        if ($reservation->status === 'cancelled') {
+            return back()->with('error', 'This reservation has already been cancelled.');
+        }
+
+        if ($reservation->status === 'no_show') {
+            return back()->with('error', 'This reservation is marked as no-show and cannot be cancelled.');
+        }
+
+        if ($reservation->isExpired()) {
+            return back()->with('error', 'This reservation has expired because the scheduled departure time has already passed.');
+        }
+
+        $reservation->status = 'cancelled';
+        $reservation->save();
+
+        return redirect()->route('reservations.my')
+            ->with('success', "Reservation {$reservation->code} has been successfully cancelled. Your seat has been released.");
+    }
+
+    /**
+     * Build the shared view data for the My Reservations page.
+     *
+     * @param  Collection<int, Reservation>  $reservations
+     * @return array<string, mixed>
+     */
+    private function reservationsViewData(Collection $reservations, User $user): array
+    {
+        $upcoming = $reservations
+            ->filter(fn (Reservation $reservation) => $reservation->status === 'active' && ! $reservation->isExpired())
+            ->sortBy(fn (Reservation $reservation) => $reservation->travel_date->toDateString().' '.($reservation->trip?->departure_time ?? ''))
+            ->values();
+
+        $past = $reservations
+            ->filter(fn (Reservation $reservation) => $reservation->status !== 'active' || $reservation->isExpired())
+            ->sortByDesc(fn (Reservation $reservation) => $reservation->travel_date->toDateString().' '.($reservation->trip?->departure_time ?? ''))
+            ->values();
+
+        return [
+            'reservations' => $reservations,
+            'upcomingReservations' => $upcoming,
+            'pastReservations' => $past,
+            'user' => $user,
+        ];
+    }
+
+    /**
+     * Generate unambiguous 6-character unique code.
+     */
+    private function generateUniqueCode(): string
+    {
+        $alphabet = self::CODE_ALPHABET;
+        $maxIdx = strlen($alphabet) - 1;
+
+        for ($attempt = 0; $attempt < 20; $attempt++) {
+            $code = '';
+            for ($i = 0; $i < self::CODE_LENGTH; $i++) {
+                $code .= $alphabet[random_int(0, $maxIdx)];
+            }
+
+            if (! Reservation::where('code', $code)->exists()) {
+                return $code;
+            }
+        }
+
+        throw new \RuntimeException('Failed to generate a unique reservation code. Please try again.');
+    }
+}

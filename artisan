@@ -1,0 +1,5 @@
+#!/usr/bin/env php
+<?php
+
+chdir(__DIR__ . '/van-transport');
+require __DIR__ . '/van-transport/artisan';

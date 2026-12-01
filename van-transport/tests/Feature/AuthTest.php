@@ -1,0 +1,399 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Reservation;
+use App\Models\Trip;
+use App\Models\User;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
+use Tests\TestCase;
+
+class AuthTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    public function test_login_page_is_accessible_to_guests(): void
+    {
+        $this->get('/login')->assertStatus(200)->assertSee('Commuter Log In');
+    }
+
+    public function test_register_page_is_accessible_to_guests(): void
+    {
+        $this->get('/register')->assertStatus(200)->assertSee('Create Your Commuter Account');
+    }
+
+    public function test_admin_login_page_is_accessible_to_guests(): void
+    {
+        $this->get('/admin/login')->assertStatus(200)->assertSee('Administrator Log In');
+    }
+
+    public function test_student_can_login_with_phone(): void
+    {
+        $user = User::factory()->create([
+            'phone' => '09171234567',
+            'password' => 'password123',
+        ]);
+
+        $response = $this->post('/login', [
+            'identifier' => '09171234567',
+            'password' => 'password123',
+        ]);
+
+        $response->assertRedirect(route('reservations.my'));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_student_can_login_with_plus_63_phone(): void
+    {
+        $user = User::factory()->create([
+            'phone' => '09171234567',
+            'password' => 'password123',
+        ]);
+
+        $response = $this->post('/login', [
+            'identifier' => '+639171234567',
+            'password' => 'password123',
+        ]);
+
+        $response->assertRedirect(route('reservations.my'));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_admin_can_login_with_email_on_admin_login_page(): void
+    {
+        $admin = User::factory()->admin()->create([
+            'password' => 'password123',
+        ]);
+
+        $response = $this->post(route('admin.login.post'), [
+            'email' => $admin->email,
+            'password' => 'password123',
+        ]);
+
+        $response->assertRedirect(route('admin.dashboard'));
+        $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_admin_email_cannot_be_used_on_student_login(): void
+    {
+        $admin = User::factory()->admin()->create([
+            'password' => 'password123',
+        ]);
+
+        $response = $this->from('/login')->post('/login', [
+            'identifier' => $admin->email,
+            'password' => 'password123',
+        ]);
+
+        $response->assertRedirect('/login');
+        $response->assertSessionHasErrors('identifier');
+        $this->assertGuest();
+    }
+
+    public function test_student_phone_cannot_be_used_on_admin_login(): void
+    {
+        User::factory()->create([
+            'phone' => '09171234567',
+            'password' => 'password123',
+        ]);
+
+        $response = $this->from(route('admin.login'))->post(route('admin.login.post'), [
+            'email' => '09171234567',
+            'password' => 'password123',
+        ]);
+
+        $response->assertRedirect(route('admin.login'));
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
+    }
+
+    public function test_login_fails_with_invalid_credentials(): void
+    {
+        User::factory()->create([
+            'phone' => '09171234567',
+            'password' => 'password123',
+        ]);
+
+        $response = $this->from('/login')->post('/login', [
+            'identifier' => '09171234567',
+            'password' => 'wrong-password',
+        ]);
+
+        $response->assertRedirect('/login');
+        $response->assertSessionHasErrors('identifier');
+        $this->assertGuest();
+    }
+
+    public function test_register_sends_verification_code_and_does_not_create_user(): void
+    {
+        $response = $this->submitRegistration('09179876543');
+
+        $response->assertRedirect(route('register.verify'));
+        $this->assertDatabaseMissing('users', ['phone' => '09179876543']);
+        $this->assertGuest();
+        $this->assertNotNull(session('phone_verification.code'));
+    }
+
+    public function test_verification_page_is_accessible_after_registration(): void
+    {
+        $this->submitRegistration('09179876543');
+
+        $response = $this->get(route('register.verify'));
+
+        $response->assertStatus(200);
+        $response->assertSee('Verify Your Mobile Number');
+        $response->assertSee('0917***6543');
+        $response->assertSee((string) session('phone_verification.code'));
+    }
+
+    public function test_registration_is_completed_with_correct_code(): void
+    {
+        $this->submitRegistration('09179876543');
+
+        $code = session('phone_verification.code');
+
+        $response = $this->post(route('register.verify.post'), [
+            'code' => $code,
+        ]);
+
+        $response->assertRedirect(route('reservations.my'));
+
+        $this->assertDatabaseHas('users', [
+            'name' => 'New Student',
+            'phone' => '09179876543',
+            'role' => 'student',
+            'email' => null,
+        ]);
+
+        $this->assertAuthenticated();
+        $this->assertNull(session('phone_verification'));
+    }
+
+    public function test_registration_rejects_incorrect_code(): void
+    {
+        $this->submitRegistration('09179876543');
+
+        $code = (string) session('phone_verification.code');
+        $wrongCode = $code === '000000' ? '111111' : '000000';
+
+        $response = $this->from(route('register.verify'))->post(route('register.verify.post'), [
+            'code' => $wrongCode,
+        ]);
+
+        $response->assertRedirect(route('register.verify'));
+        $response->assertSessionHas('error');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['phone' => '09179876543']);
+    }
+
+    public function test_registration_code_expires_after_ten_minutes(): void
+    {
+        $this->submitRegistration('09179876543');
+
+        $code = session('phone_verification.code');
+
+        $this->travel(11)->minutes();
+
+        $response = $this->post(route('register.verify.post'), [
+            'code' => $code,
+        ]);
+
+        $response->assertRedirect(route('register'));
+        $response->assertSessionHas('error');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['phone' => '09179876543']);
+    }
+
+    public function test_registration_can_resend_a_new_code(): void
+    {
+        $this->submitRegistration('09179876543');
+
+        $oldSentAt = session('phone_verification.last_sent_at');
+
+        $this->travel(61)->seconds();
+
+        $response = $this->post(route('register.resend'));
+
+        $response->assertSessionHas('status');
+        $this->assertGreaterThan($oldSentAt, session('phone_verification.last_sent_at'));
+        $this->assertNotNull(session('phone_verification.code'));
+    }
+
+    public function test_registration_normalizes_phone_number(): void
+    {
+        $this->submitRegistration('+639171234567');
+
+        $code = session('phone_verification.code');
+
+        $this->post(route('register.verify.post'), [
+            'code' => $code,
+        ]);
+
+        $this->assertDatabaseHas('users', [
+            'name' => 'New Student',
+            'phone' => '09171234567',
+        ]);
+    }
+
+    public function test_registration_sends_sms_through_textbee_when_configured(): void
+    {
+        config([
+            'services.textbee.key' => 'test-key',
+            'services.textbee.device_id' => null,
+            'services.textbee.base_url' => 'https://api.textbee.dev/api/v1',
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'api.textbee.dev/*' => Http::response([
+                'data' => [
+                    'success' => true,
+                    'smsBatchId' => 'batch-1',
+                    'recipientCount' => 1,
+                ],
+            ]),
+        ]);
+
+        $response = $this->submitRegistration('09179876543');
+
+        $response->assertRedirect(route('register.verify'));
+        $this->assertDatabaseMissing('users', ['phone' => '09179876543']);
+
+        Http::assertSent(function ($request) {
+            $data = $request->data();
+
+            return $request->url() === 'https://api.textbee.dev/api/v1/gateway/send-sms'
+                && $request->header('x-api-key')[0] === 'test-key'
+                && $data['recipients'] === ['+639179876543']
+                && preg_match('/\b\d{6}\b/', $data['message']) === 1;
+        });
+    }
+
+    public function test_registration_falls_back_to_demo_code_when_textbee_fails_locally(): void
+    {
+        config([
+            'services.textbee.key' => 'test-key',
+            'services.textbee.device_id' => null,
+            'services.textbee.base_url' => 'https://api.textbee.dev/api/v1',
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'api.textbee.dev/*' => Http::response(['error' => 'Unauthorized'], 401),
+        ]);
+
+        $response = $this->submitRegistration('09179876543');
+
+        $response->assertRedirect(route('register.verify'));
+        $response->assertSessionHas('status');
+        $this->assertTrue(session('phone_verification.fallback'));
+
+        $code = (string) session('phone_verification.code');
+
+        $this->get(route('register.verify'))
+            ->assertOk()
+            ->assertSee($code);
+
+        $this->assertDatabaseMissing('users', ['phone' => '09179876543']);
+    }
+
+    public function test_registration_fails_when_textbee_rejects_the_message_in_production(): void
+    {
+        $this->app['env'] = 'production';
+        $this->withoutMiddleware(PreventRequestForgery::class);
+
+        config([
+            'services.textbee.key' => 'test-key',
+            'services.textbee.device_id' => null,
+            'services.textbee.base_url' => 'https://api.textbee.dev/api/v1',
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'api.textbee.dev/*' => Http::response(['error' => 'Unauthorized'], 401),
+        ]);
+
+        $response = $this->from('/register')->post('/register', [
+            'name' => 'New Student',
+            'phone' => '09179876543',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ]);
+
+        $response->assertRedirect('/register');
+        $response->assertSessionHas('error');
+        $this->assertNull(session('phone_verification'));
+        $this->assertDatabaseMissing('users', ['phone' => '09179876543']);
+    }
+
+    public function test_guest_is_redirected_from_reserve_page_to_login(): void
+    {
+        $trip = Trip::where('is_active', true)->firstOrFail();
+
+        $this->get(route('trips.reserve', $trip->id))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_guest_cannot_submit_a_reservation(): void
+    {
+        $trip = Trip::where('is_active', true)->firstOrFail();
+        $travelDate = now()->setTimezone('Asia/Manila')->startOfDay()->addDays(2);
+        $reservationsBefore = Reservation::count();
+
+        $response = $this->post("/trips/{$trip->id}/reserve", [
+            'date' => $travelDate->toDateString(),
+        ]);
+
+        $response->assertRedirect(route('login'));
+        $this->assertGuest();
+        $this->assertEquals($reservationsBefore, Reservation::count());
+    }
+
+    public function test_authenticated_student_can_view_reserve_page_with_account_details(): void
+    {
+        $user = User::factory()->create([
+            'name' => 'Reserve Student',
+            'phone' => '09170001111',
+        ]);
+
+        $trip = Trip::where('is_active', true)->firstOrFail();
+
+        $travelDate = now()->setTimezone('Asia/Manila')->startOfDay()->addDays(2);
+        while (! $trip->runsOnWeekday((int) $travelDate->format('N'))) {
+            $travelDate->addDay();
+        }
+
+        $response = $this->actingAs($user)->get(route('trips.reserve', [
+            'trip' => $trip->id,
+            'date' => $travelDate->toDateString(),
+        ]));
+
+        $response->assertStatus(200);
+        $response->assertSee('Reserve as Reserve Student');
+        $response->assertSee('09170001111');
+        $response->assertDontSee('name="contact_number"', false);
+    }
+
+    public function test_logout_logs_the_user_out(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post('/logout')
+            ->assertRedirect(route('home'));
+
+        $this->assertGuest();
+    }
+
+    private function submitRegistration(string $phone, string $name = 'New Student'): TestResponse
+    {
+        return $this->post('/register', [
+            'name' => $name,
+            'phone' => $phone,
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ]);
+    }
+}

@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Models;
+
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Trip extends Model
+{
+    use HasFactory;
+
+    protected $table = 'trips';
+
+    protected $fillable = [
+        'stop_id',
+        'destination',
+        'departure_time',
+        'fare',
+        'capacity',
+        'days_of_week',
+        'is_active',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'days_of_week' => 'array',
+            'departure_time' => 'string',
+            'fare' => 'decimal:2',
+            'capacity' => 'integer',
+            'is_active' => 'boolean',
+            'created_at' => 'datetime',
+            'updated_at' => 'datetime',
+        ];
+    }
+
+    public function stop(): BelongsTo
+    {
+        return $this->belongsTo(Stop::class, 'stop_id');
+    }
+
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(Reservation::class, 'trip_id');
+    }
+
+    public function seatsLeftForDate(string|Carbon $date): int
+    {
+        $dateStr = $date instanceof Carbon ? $date->toDateString() : Carbon::parse($date)->toDateString();
+
+        $activeReservationsCount = $this->reservations()
+            ->where('travel_date', $dateStr)
+            ->where('status', 'active')
+            ->count();
+
+        return max(0, $this->capacity - $activeReservationsCount);
+    }
+
+    /**
+     * Build the van's seat rows for this trip's capacity.
+     *
+     * @return array<int, array{type: string, seats: array<int, int>}>
+     */
+    public function seatLayout(): array
+    {
+        $capacity = max(0, (int) $this->capacity);
+
+        if ($capacity === 0) {
+            return [];
+        }
+
+        $frontOptions = (array) config('transport.seat_layout.front_options', [2, 1]);
+        $middleSize = max(1, (int) config('transport.seat_layout.middle_row_size', 3));
+        $backOptions = (array) config('transport.seat_layout.back_options', [4, 3]);
+
+        $front = 0;
+        $middleRows = 0;
+        $back = 0;
+        $found = false;
+
+        foreach ($frontOptions as $candidateFront) {
+            foreach ($backOptions as $candidateBack) {
+                $remaining = $capacity - $candidateFront - $candidateBack;
+
+                if ($remaining >= 0 && $remaining % $middleSize === 0) {
+                    $front = (int) $candidateFront;
+                    $back = (int) $candidateBack;
+                    $middleRows = intdiv($remaining, $middleSize);
+                    $found = true;
+                    break 2;
+                }
+            }
+        }
+
+        if (! $found) {
+            $front = min(2, $capacity);
+            $remaining = $capacity - $front;
+            $middleRows = intdiv($remaining, $middleSize);
+            $back = $remaining % $middleSize;
+        }
+
+        $layout = [];
+        $seat = 1;
+
+        if ($front > 0) {
+            $layout[] = ['type' => 'front', 'seats' => range($seat, $seat + $front - 1)];
+            $seat += $front;
+        }
+
+        for ($row = 0; $row < $middleRows; $row++) {
+            $layout[] = ['type' => 'middle', 'seats' => range($seat, $seat + $middleSize - 1)];
+            $seat += $middleSize;
+        }
+
+        if ($back > 0) {
+            $layout[] = ['type' => 'back', 'seats' => range($seat, $seat + $back - 1)];
+        }
+
+        return $layout;
+    }
+
+    public function runsOnWeekday(int $isoWeekday): bool
+    {
+        $days = is_array($this->days_of_week) ? $this->days_of_week : [];
+
+        return in_array($isoWeekday, $days);
+    }
+
+    public function isPastCutoff(string|Carbon $date): bool
+    {
+        $carbonDate = $date instanceof Carbon ? $date->copy() : Carbon::parse($date);
+        $now = now()->setTimezone('Asia/Manila');
+
+        if ($carbonDate->isBefore($now->toDateString())) {
+            return true;
+        }
+
+        if ($carbonDate->isAfter($now->toDateString())) {
+            return false;
+        }
+
+        $departureToday = Carbon::parse($now->toDateString().' '.$this->departure_time, 'Asia/Manila');
+        $cutoffTime = $departureToday->subMinutes(config('transport.cutoff_minutes', 15));
+
+        return $now->greaterThanOrEqualTo($cutoffTime);
+    }
+
+    public function isAvailableForDate(string|Carbon $date): bool
+    {
+        $carbonDate = $date instanceof Carbon ? $date->copy() : Carbon::parse($date);
+
+        if (! $this->is_active) {
+            return false;
+        }
+
+        if (! $this->runsOnWeekday((int) $carbonDate->format('N'))) {
+            return false;
+        }
+
+        if ($this->isPastCutoff($carbonDate)) {
+            return false;
+        }
+
+        return $this->seatsLeftForDate($carbonDate) > 0;
+    }
+
+    protected function formattedDepartureTime(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => Carbon::parse($this->departure_time)->format('h:i A')
+        );
+    }
+}
