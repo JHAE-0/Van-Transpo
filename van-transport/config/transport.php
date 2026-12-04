@@ -31,7 +31,4 @@ return [
         'longitude' => 122.2615,
         'zoom' => 14,
     ],
-
-    // Secret Activity Audit Log Path
-    'audit_log_path' => env('AUDIT_LOG_PATH', storage_path('app/private/audit_logs.jsonl')),
 ];

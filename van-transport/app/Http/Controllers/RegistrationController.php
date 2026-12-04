@@ -62,13 +62,16 @@ class RegistrationController extends Controller
 
         $code = $this->generateCode();
         $smsSent = $this->sendVerificationCode($validated['phone'], $code);
-        $usedFallback = ! $smsSent || blank(config('services.textbee.key'));
+        $isLocal = $this->allowsLocalSmsFallback();
+        $smsConfigured = filled(config('services.textbee.key'));
 
-        if (! $smsSent && ! $this->allowsLocalSmsFallback()) {
+        if ((! $smsSent || ! $smsConfigured) && ! $isLocal) {
             return back()
                 ->withInput($request->only('first_name', 'middle_initial', 'last_name', 'phone'))
                 ->with('error', 'We could not send your verification code. Please try again.');
         }
+
+        $usedFallback = $isLocal && (! $smsSent || ! $smsConfigured);
 
         if ($usedFallback && ! $smsSent) {
             Log::warning('TextBee SMS failed; using local verification code fallback.', [
@@ -114,7 +117,8 @@ class RegistrationController extends Controller
                 ->with('error', 'Your verification code expired. Please register again.');
         }
 
-        $showDemoCode = (bool) ($pending['fallback'] ?? false) || $this->shouldExposeDemoCode();
+        $showDemoCode = $this->allowsLocalSmsFallback()
+            && ((bool) ($pending['fallback'] ?? false) || $this->shouldExposeDemoCode());
 
         return view('auth.verify-phone', [
             'phone' => $this->maskPhone($pending['phone']),
@@ -210,11 +214,14 @@ class RegistrationController extends Controller
 
         $code = $this->generateCode();
         $smsSent = $this->sendVerificationCode($pending['phone'], $code);
-        $usedFallback = ! $smsSent || blank(config('services.textbee.key'));
+        $isLocal = $this->allowsLocalSmsFallback();
+        $smsConfigured = filled(config('services.textbee.key'));
 
-        if (! $smsSent && ! $this->allowsLocalSmsFallback()) {
+        if ((! $smsSent || ! $smsConfigured) && ! $isLocal) {
             return back()->with('error', 'We could not send a new verification code. Please try again.');
         }
+
+        $usedFallback = $isLocal && (! $smsSent || ! $smsConfigured);
 
         if ($usedFallback && ! $smsSent) {
             Log::warning('TextBee SMS failed; using local verification code fallback.', [

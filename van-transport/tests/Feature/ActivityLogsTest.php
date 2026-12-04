@@ -5,12 +5,20 @@ namespace Tests\Feature;
 use App\Models\Stop;
 use App\Models\Trip;
 use App\Models\User;
+use App\Services\ActivityLogService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class ActivityLogsTest extends TestCase
 {
     use DatabaseTransactions;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        app(ActivityLogService::class)->clear();
+    }
 
     public function test_secret_log_routes_enforce_role_access(): void
     {
@@ -76,7 +84,8 @@ class ActivityLogsTest extends TestCase
         ])->assertRedirect(route('system.operators.index'));
 
         $this->actingAs($owner)->post(route('system.operators.store'), [
-            'name' => 'Audited Operator',
+            'first_name' => 'Audited',
+            'last_name' => 'Operator',
             'email' => 'audited.operator@example.com',
             'phone' => '09171234500',
             'password' => 'password123',

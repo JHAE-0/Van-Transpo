@@ -2,17 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\ActivityLog;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\File;
 
 class ActivityLogService
 {
-    public function logPath(): string
-    {
-        return (string) config('transport.audit_log_path', storage_path('app/private/audit_logs.jsonl'));
-    }
-
     public function record(
         User $actor,
         string $action,
@@ -30,8 +26,7 @@ class ActivityLogService
             $resolvedTerminalName = $actor->terminal?->name;
         }
 
-        $entry = [
-            'id' => bin2hex(random_bytes(8)),
+        ActivityLog::create([
             'actor_id' => $actor->id,
             'actor_name' => $actor->name,
             'actor_email' => $actor->email,
@@ -43,16 +38,8 @@ class ActivityLogService
             'method' => strtoupper($method),
             'path' => $path,
             'ip_address' => $ipAddress,
-            'created_at' => now()->setTimezone('Asia/Manila')->toIso8601String(),
-        ];
-
-        $logFile = $this->logPath();
-        File::ensureDirectoryExists(dirname($logFile));
-
-        $encoded = json_encode($entry, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if ($encoded !== false) {
-            file_put_contents($logFile, $encoded.PHP_EOL, FILE_APPEND | LOCK_EX);
-        }
+            'created_at' => now(),
+        ]);
     }
 
     /**
@@ -67,72 +54,51 @@ class ActivityLogService
         string $search = '',
         int $limit = 200
     ): Collection {
-        $logFile = $this->logPath();
+        $needle = trim($search);
 
-        if (! File::exists($logFile)) {
-            return collect();
-        }
+        $logs = ActivityLog::query()
+            ->when($actorRole !== null && $actorRole !== '', fn ($query) => $query->where('actor_role', $actorRole))
+            ->when($terminalId !== null, fn ($query) => $query->where('terminal_id', $terminalId))
+            ->when($activityType === 'changes', fn ($query) => $query->where('method', '!=', 'GET'))
+            ->when($activityType === 'views', fn ($query) => $query->where('method', 'GET'))
+            ->when($needle !== '', fn ($query) => $this->applySearch($query, $needle))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
 
-        $lines = file($logFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        if ($lines === false || $lines === []) {
-            return collect();
-        }
-
-        $needle = mb_strtolower(trim($search));
-        $results = [];
-
-        foreach (array_reverse($lines) as $line) {
-            $decoded = json_decode($line, true);
-            if (! is_array($decoded)) {
-                continue;
-            }
-
-            if ($actorRole !== null && $actorRole !== '' && ($decoded['actor_role'] ?? null) !== $actorRole) {
-                continue;
-            }
-
-            if ($terminalId !== null && (int) ($decoded['terminal_id'] ?? 0) !== $terminalId) {
-                continue;
-            }
-
-            $method = strtoupper((string) ($decoded['method'] ?? 'GET'));
-            if ($activityType === 'changes' && $method === 'GET') {
-                continue;
-            }
-            if ($activityType === 'views' && $method !== 'GET') {
-                continue;
-            }
-
-            if ($needle !== '') {
-                $haystack = mb_strtolower(implode(' ', array_filter([
-                    (string) ($decoded['actor_name'] ?? ''),
-                    (string) ($decoded['actor_email'] ?? ''),
-                    (string) ($decoded['terminal_name'] ?? ''),
-                    (string) ($decoded['action'] ?? ''),
-                    (string) ($decoded['description'] ?? ''),
-                    (string) ($decoded['path'] ?? ''),
-                ])));
-
-                if (! str_contains($haystack, $needle)) {
-                    continue;
-                }
-            }
-
-            $results[] = $decoded;
-            if (count($results) >= $limit) {
-                break;
-            }
-        }
-
-        return collect($results);
+        return $logs->map(fn (ActivityLog $log) => [
+            'id' => $log->id,
+            'actor_id' => $log->actor_id,
+            'actor_name' => $log->actor_name,
+            'actor_email' => $log->actor_email,
+            'actor_role' => $log->actor_role,
+            'terminal_id' => $log->terminal_id,
+            'terminal_name' => $log->terminal_name,
+            'action' => $log->action,
+            'description' => $log->description,
+            'method' => $log->method,
+            'path' => $log->path,
+            'ip_address' => $log->ip_address,
+            'created_at' => $log->created_at?->toIso8601String(),
+        ])->values();
     }
 
     public function clear(): void
     {
-        $logFile = $this->logPath();
+        ActivityLog::query()->delete();
+    }
 
-        if (File::exists($logFile)) {
-            File::delete($logFile);
-        }
+    private function applySearch(Builder $query, string $needle): void
+    {
+        $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $needle).'%';
+
+        $columns = ['actor_name', 'actor_email', 'terminal_name', 'action', 'description', 'path'];
+
+        $query->where(function ($query) use ($columns, $pattern) {
+            foreach ($columns as $column) {
+                $query->orWhereRaw("{$column} ILIKE ?", [$pattern]);
+            }
+        });
     }
 }

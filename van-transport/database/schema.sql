@@ -91,3 +91,63 @@ CREATE UNIQUE INDEX reservations_one_active_per_user_date
 CREATE UNIQUE INDEX reservations_unique_active_seat
   ON reservations (trip_id, travel_date, seat_number)
   WHERE status = 'active' AND seat_number IS NOT NULL;
+
+-- ---------------------------------------------------------------------------
+-- Database-backed sessions and cache (required for stateless deployments)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE sessions (
+  id            VARCHAR(255) PRIMARY KEY,
+  user_id       BIGINT NULL,
+  ip_address    VARCHAR(45) NULL,
+  user_agent    TEXT NULL,
+  payload       TEXT NOT NULL,
+  last_activity INTEGER NOT NULL
+);
+
+CREATE INDEX sessions_user_id_index
+  ON sessions (user_id);
+
+CREATE INDEX sessions_last_activity_index
+  ON sessions (last_activity);
+
+CREATE TABLE cache (
+  "key"      VARCHAR(255) PRIMARY KEY,
+  value      TEXT NOT NULL,
+  expiration INTEGER NOT NULL
+);
+
+CREATE TABLE cache_locks (
+  "key"      VARCHAR(255) PRIMARY KEY,
+  owner      VARCHAR(255) NOT NULL,
+  expiration INTEGER NOT NULL
+);
+
+-- ---------------------------------------------------------------------------
+-- Activity / audit log
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE activity_logs (
+  id            BIGSERIAL PRIMARY KEY,
+  actor_id      INTEGER NULL,
+  actor_name    TEXT NULL,
+  actor_email   TEXT NULL,
+  actor_role    TEXT NULL,
+  terminal_id   INTEGER NULL,
+  terminal_name TEXT NULL,
+  action        TEXT NOT NULL,
+  description   TEXT NOT NULL,
+  method        VARCHAR(10) NOT NULL DEFAULT 'GET',
+  path          TEXT NOT NULL DEFAULT '/',
+  ip_address    VARCHAR(45) NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX activity_logs_created_at_idx
+  ON activity_logs (created_at);
+
+CREATE INDEX activity_logs_actor_role_idx
+  ON activity_logs (actor_role);
+
+CREATE INDEX activity_logs_terminal_id_idx
+  ON activity_logs (terminal_id);

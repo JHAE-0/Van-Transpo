@@ -21,15 +21,15 @@ A web system for PUP Lopez students commuting in Lopez, Quezon. It shows van sto
 |---|---|
 | Web app / UI | Laravel (latest stable) with Blade templates |
 | Database | Prisma Postgres (hosted PostgreSQL) |
-| Schema owner | **Me.** I create the tables by running `database/schema.sql` in Prisma Postgres |
+| Schema owner | **Me.** I create the tables by running `van-transport/database/schema.sql` in Prisma Postgres |
 | DB access in the app | Laravel `pgsql` driver and Eloquent models on the same database |
 | Map | Leaflet + OpenStreetMap tiles (no API key) |
 
 Rules that follow from this:
 
-1. **I create and change all tables with SQL. Laravel and opencode never do.** Delete Laravel's default migrations in `database/migrations/` (users, cache, jobs). Never run `php artisan migrate`, `migrate:fresh`, or use `RefreshDatabase` in tests, and never run any command that creates, alters, or drops tables. They would wipe or break the schema I manage.
+1. **I create and change all tables with SQL. Laravel and opencode never do.** Delete Laravel's default migrations in `van-transport/database/migrations/` (users, cache, jobs). Never run `php artisan migrate`, `migrate:fresh`, or use `RefreshDatabase` in tests, and never run any command that creates, alters, or drops tables. They would wipe or break the schema I manage.
 2. Do not install or use Prisma Client or the Prisma CLI in the app. Prisma Postgres is only the hosted database.
-3. Set `SESSION_DRIVER=file`, `CACHE_STORE=file`, `QUEUE_CONNECTION=sync` so Laravel needs no tables of its own.
+3. Keep `QUEUE_CONNECTION=sync`. Use file sessions/cache for local development, but hosted/stateless deployments (e.g. Vercel) must use the `sessions`, `cache`, and `cache_locks` tables from `010_sessions_cache_tables.sql` with `SESSION_DRIVER=database` and `CACHE_STORE=database`. These tables are managed through the SQL change scripts, never `php artisan migrate`.
 4. Tables and columns are **snake_case and plural** so Eloquent works with its defaults.
 5. Use one root `.env`: `DATABASE_URL` for the connection string, and `DB_URL=${DATABASE_URL}` plus `DB_CONNECTION=pgsql` and `DB_SSLMODE=require` for Laravel. Verify the connection actually works over SSL.
 6. Laravel timezone is `Asia/Manila`. Always set `created_at` / `updated_at` from Laravel (Eloquent does this; in seeders set them explicitly with `now()`).
@@ -48,9 +48,9 @@ These come from the Overview file's open decisions. Build to them unless I say o
 
 ## 4. Data model (SQL)
 
-I create the tables myself by running this SQL in Prisma Postgres. In Phase 2, save it as `database/schema.sql` exactly as written. **Do not run it.**
+I create the tables myself by running this SQL in Prisma Postgres. In Phase 2, save it as `van-transport/database/schema.sql` exactly as written. **Do not run it.**
 
-> **Current schema:** The SQL below is the original Phase 2 design with a separate `admins` table and guest reservations. The current schema is in `database/schema.sql`: a unified `users` table with a `role` column and an optional `reservations.user_id`. Existing databases should apply `database/changes/001_unified_users.sql` and `database/changes/003_allow_guest_reservations.sql`. If `002_require_account_for_reservations.sql` was already applied, script 003 restores the current nullable-user behavior.
+> **Current schema:** The SQL below is the original Phase 2 design with a separate `admins` table and guest reservations. The current schema is in `van-transport/database/schema.sql`: a unified `users` table with a `role` column and an optional `reservations.user_id`. Existing databases should apply `van-transport/database/changes/001_unified_users.sql` and `van-transport/database/changes/003_allow_guest_reservations.sql`. If `002_require_account_for_reservations.sql` was already applied, script 003 restores the current nullable-user behavior.
 
 ```sql
 CREATE TABLE stops (
@@ -116,7 +116,7 @@ Notes:
 - `days_of_week` holds ISO weekday numbers (Monday = 1 ... Sunday = 7).
 - `status` is plain text limited to `active`, `cancelled`, and `no_show` by a CHECK constraint. Validate it in the app too.
 - Timestamps are set by Laravel. The database defaults are only a fallback.
-- **Future schema changes:** write a new numbered SQL file in `database/changes/` (for example `001_add_column.sql`), tell me, and I run it myself. Then update the Eloquent models to match. Never run schema changes yourself.
+- **Future schema changes:** write a new numbered SQL file in `van-transport/database/changes/` (for example `001_add_column.sql`), tell me, and I run it myself. Then update the Eloquent models to match. Never run schema changes yourself.
 
 ## 5. Build phases
 
@@ -141,7 +141,7 @@ Notes:
 
 ### Phase 2: Database tables (I create them with SQL)
 
-- Save the SQL from section 4 as `database/schema.sql`, exactly as written.
+- Save the SQL from section 4 as `van-transport/database/schema.sql`, exactly as written.
 - **Do not run it**, and do not run any Prisma, Artisan, or other command that creates, alters, or drops tables.
 - Tell me the file is ready, then stop. I will run it myself in Prisma Postgres.
 - When I say the tables are created, verify them with **read-only** queries only (for example through `php artisan tinker` or `DB::select`): the four tables exist with the expected columns, and the `reservations_one_active_per_contact` index exists. Report the table, column, and index names, not any connection details.
@@ -227,7 +227,7 @@ Rules:
 
 - Review every page on a narrow (phone-sized) viewport.
 - Friendly 404 and error pages.
-- `README.md` with setup steps: prerequisites, `.env` setup using `.env.example`, `npm install`, running `database/schema.sql` in Prisma Postgres, `php artisan db:seed`, how to run the app, and how to change the schema (write a SQL file, run it, then update the Eloquent model).
+- `README.md` with setup steps: prerequisites, `.env` setup using `.env.example`, `npm install`, running `van-transport/database/schema.sql` in Prisma Postgres, `php artisan db:seed`, how to run the app, and how to change the schema (write a SQL file, run it, then update the Eloquent model).
 
 **Check:** a fresh clone can be set up from the README alone.
 

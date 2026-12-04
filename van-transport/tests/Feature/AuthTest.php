@@ -47,7 +47,7 @@ class AuthTest extends TestCase
             'password' => 'password123',
         ]);
 
-        $response->assertRedirect(route('reservations.my'));
+        $response->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($user);
     }
 
@@ -63,7 +63,7 @@ class AuthTest extends TestCase
             'password' => 'password123',
         ]);
 
-        $response->assertRedirect(route('reservations.my'));
+        $response->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($user);
     }
 
@@ -405,7 +405,34 @@ class AuthTest extends TestCase
         ]);
 
         $response = $this->from('/register')->post('/register', [
-            'name' => 'New Student',
+            'first_name' => 'New',
+            'last_name' => 'Student',
+            'phone' => '09179876543',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ]);
+
+        $response->assertRedirect('/register');
+        $response->assertSessionHas('error');
+        $this->assertNull(session('phone_verification'));
+        $this->assertDatabaseMissing('users', ['phone' => '09179876543']);
+    }
+
+    public function test_registration_fails_closed_when_textbee_is_not_configured_in_production(): void
+    {
+        $this->app['env'] = 'production';
+        $this->withoutMiddleware(PreventRequestForgery::class);
+
+        config([
+            'services.textbee.key' => '',
+            'services.textbee.device_id' => null,
+        ]);
+
+        Http::preventStrayRequests();
+
+        $response = $this->from('/register')->post('/register', [
+            'first_name' => 'New',
+            'last_name' => 'Student',
             'phone' => '09179876543',
             'password' => 'password123',
             'password_confirmation' => 'password123',
@@ -477,8 +504,13 @@ class AuthTest extends TestCase
 
     private function submitRegistration(string $phone, string $name = 'New Student'): TestResponse
     {
+        $parts = preg_split('/\s+/', trim($name), 2) ?: [];
+        $firstName = $parts[0] ?? $name;
+        $lastName = $parts[1] ?? 'Student';
+
         return $this->post('/register', [
-            'name' => $name,
+            'first_name' => $firstName,
+            'last_name' => $lastName,
             'phone' => $phone,
             'password' => 'password123',
             'password_confirmation' => 'password123',

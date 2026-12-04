@@ -41,11 +41,11 @@ A web system for commuters and students of Polytechnic University of the Philipp
 
 ## 2. Technology Stack & Architecture
 
-- **Backend / Web UI:** Laravel (PHP 8.2+) with Blade templates and Tailwind CSS (no SPA framework).
+- **Backend / Web UI:** Laravel (PHP 8.3+) with Blade templates and Tailwind CSS (no SPA framework).
 - **Database:** Hosted PostgreSQL (Prisma Postgres) accessed via Laravel `pgsql` driver and Eloquent models with SSL.
 - **Mapping:** Leaflet.js with OpenStreetMap tiles (no API keys required).
 - **Schema Management:** Manual SQL schema files. Laravel migrations (`php artisan migrate`) are intentionally disabled to preserve hosted table control.
-- **Cache & Sessions:** File-based session and cache storage (`SESSION_DRIVER=file`, `CACHE_STORE=file`, `QUEUE_CONNECTION=sync`) requiring zero auxiliary database tables.
+- **Cache & Sessions:** Local development may use file storage; stateless deployments (e.g. Vercel) use the database-backed `sessions`, `cache`, and `cache_locks` tables (`SESSION_DRIVER=database`, `CACHE_STORE=database`, `QUEUE_CONNECTION=sync`).
 - **Timezone:** `Asia/Manila`.
 
 ---
@@ -53,7 +53,7 @@ A web system for commuters and students of Polytechnic University of the Philipp
 ## 3. Prerequisites
 
 Before installing, ensure your development or server environment has:
-- **PHP 8.2+** (PHP 8.2, 8.3, 8.4, or 8.5)
+- **PHP 8.3+** (PHP 8.3, 8.4, or 8.5)
 - **`pdo_pgsql` PHP extension** enabled
 - **Composer** (v2.x+)
 - **Node.js** (v18.x+ or v20.x+) & **npm**
@@ -98,9 +98,10 @@ DB_URL="${DATABASE_URL}"
 DB_CONNECTION=pgsql
 DB_SSLMODE=require
 
-# Non-database drivers (required)
-SESSION_DRIVER=file
-CACHE_STORE=file
+# Sessions & cache (database drivers require the 010 tables)
+SESSION_DRIVER=database
+SESSION_ENCRYPT=true
+CACHE_STORE=database
 QUEUE_CONNECTION=sync
 
 # System Owner Account Initial Credentials (used by seeder)
@@ -124,7 +125,7 @@ RESERVATION_CUTOFF_MINUTES=15
 > Never commit `.env` or connection credentials to version control. The `.env` file is included in `.gitignore`.
 
 > [!NOTE]
-> In `local` and `testing`, if TextBee is not configured or an SMS request fails, registration continues and the verification page shows the demo code. Production still blocks registration when SMS delivery fails.
+> In `local` and `testing`, if TextBee is not configured or an SMS request fails, registration continues and the verification page shows the demo code. In production the demo code is never exposed: a missing key or failed send blocks registration.
 
 ### Step 4: Create or Upgrade Database Schema
 For a fresh database, run the SQL schema in your PostgreSQL database (e.g. Prisma Postgres query console, `psql`, or pgAdmin) using the file located at:
@@ -139,10 +140,16 @@ database/changes/004_require_account_for_reservations.sql
 database/changes/005_add_reservation_seat_number.sql
 database/changes/006_limit_trip_capacity_to_12_or_13.sql
 database/changes/007_terminal_operators.sql
+database/changes/008_one_active_reservation_per_user_per_date.sql
+database/changes/009_operator_phone_numbers.sql
+database/changes/010_sessions_cache_tables.sql
+database/changes/011_activity_logs.sql
 ```
 If `002_require_account_for_reservations.sql` was already applied, apply `003_allow_guest_reservations.sql` first, then `004_require_account_for_reservations.sql`. The final schema requires `reservations.user_id` (account-only reservations) while enforcing one active reservation per contact number and one active reservation per user for each trip and travel date.
 `005_add_reservation_seat_number.sql` enables per-seat reservations. It is idempotent and adds `reservations.seat_number`, the active-seat check constraint, and the unique seat index. Run it after the account-unification scripts.
 `007_terminal_operators.sql` adds `users.terminal_id` and `users.is_active`, migrates the old `admin` role to `super_admin`, and allows the `student`, `operator`, and `super_admin` roles. Run it after `006`.
+`010_sessions_cache_tables.sql` adds the database-backed `sessions`, `cache`, and `cache_locks` tables required for stateless deployments.
+`011_activity_logs.sql` adds the `activity_logs` table so audit entries persist in PostgreSQL instead of a local JSONL file.
 > [!CAUTION]
 > **DO NOT** run `php artisan migrate` or `php artisan migrate:fresh`. Database schema is managed strictly via SQL.
 
@@ -203,3 +210,59 @@ To apply future schema alterations:
 ## 7. Sample Data Notice
 
 All seeded terminals (PUP Lopez Campus Terminal and Lopez Grand Central Terminal) and sample operator accounts, plus the manually created demo terminal, trip destinations, are placeholder demonstration data for testing transit workflows. Terminals can be edited by their operator via **My Terminal**, and operators can be managed from the System Owner Console.
+
+---
+
+## 8. Deploying to Vercel (Docker + FrankenPHP)
+
+The app ships with a container deployment: `Dockerfile.vercel`, `Caddyfile`, `docker-entrypoint.sh`, and `vercel.json`. Set the Vercel project **Root Directory** to `van-transport`.
+
+### Connection strings
+Prisma Postgres provides two strings that share the same credentials but differ by host:
+
+- **Direct** (`db.prisma.io`) — use for the SQL change scripts and `php artisan db:seed` only.
+- **Pooled** (`pooled.db.prisma.io`) — use for the running app (`DB_URL`). The direct host has a small connection limit and will be exhausted by serverless instances.
+
+### Environment variables (Production)
+
+```ini
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://lopezvantranspo.vercel.app
+APP_KEY=base64:<stable-production-key>
+PORT=8080
+
+DB_CONNECTION=pgsql
+DB_URL=postgres://USER:PASSWORD@pooled.db.prisma.io:5432/postgres?sslmode=require
+DB_SSLMODE=require
+
+SESSION_DRIVER=database
+SESSION_ENCRYPT=true
+SESSION_SECURE_COOKIE=true
+CACHE_STORE=database
+QUEUE_CONNECTION=sync
+
+LOG_CHANNEL=stderr
+LOG_LEVEL=warning
+
+TEXTBEE_API_KEY=<key>
+TEXTBEE_DEVICE_ID=<device-id>
+TEXTBEE_BASE_URL=https://api.textbee.dev/api/v1
+
+SUPER_ADMIN_EMAIL=<owner-email>
+SUPER_ADMIN_PASSWORD=<strong-password>
+```
+
+Use a **separate `APP_KEY`** for Preview deployments and never reuse the production key there.
+
+The container filesystem is read-only except `/tmp`, so `Dockerfile.vercel` points the compiled views plus config/route/event/service/package caches at `/tmp/laravel`, and `docker-entrypoint.sh` creates those directories on boot. `PORT=8080` must match the port Caddy listens on.
+
+### Deploy steps
+1. Apply `database/changes/010_sessions_cache_tables.sql` and `database/changes/011_activity_logs.sql` using the **direct** URL.
+2. Seed the production database once with the direct URL **only if it is empty**: `php artisan db:seed --force`.
+3. Set the environment variables above in Vercel (Production and Preview). Name the project `lopezvantranspo` so the default domain matches `APP_URL`.
+4. Deploy with `vercel deploy --prod` (or import the Git repository with **Root Directory** set to `van-transport` and framework preset **Other**).
+5. Smoke-test `/health` (returns `{"status":"ok","database":"ok"}`), then registration with a real TextBee SMS, operator login, reservations, and the activity logs.
+
+> [!NOTE]
+> The container filesystem is ephemeral: sessions, cache, and audit logs live in PostgreSQL, and application logs go to Vercel runtime logs via `LOG_CHANNEL=stderr`. Never run `php artisan migrate` in any environment.

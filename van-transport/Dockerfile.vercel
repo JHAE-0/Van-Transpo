@@ -1,0 +1,71 @@
+# syntax=docker/dockerfile:1
+
+# ---------------------------------------------------------------------------
+# 1. Build front-end assets (Vite)
+# ---------------------------------------------------------------------------
+FROM node:22-bookworm-slim AS assets
+
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci
+
+COPY . .
+RUN npm run build
+
+# ---------------------------------------------------------------------------
+# 2. Install production PHP dependencies
+# ---------------------------------------------------------------------------
+FROM composer:2 AS vendor
+
+WORKDIR /app
+
+COPY . .
+RUN mkdir -p bootstrap/cache
+RUN composer install \
+    --no-dev \
+    --no-interaction \
+    --no-progress \
+    --prefer-dist \
+    --optimize-autoloader
+
+# ---------------------------------------------------------------------------
+# 3. Runtime image (FrankenPHP + Caddy)
+# ---------------------------------------------------------------------------
+FROM dunglas/frankenphp:1-php8.4-bookworm AS runtime
+
+RUN install-php-extensions intl zip bcmath pdo_pgsql opcache
+
+WORKDIR /app
+
+COPY . .
+COPY --from=vendor /app/vendor ./vendor
+COPY --from=assets /app/public/build ./public/build
+
+COPY --chown=www-data:www-data Caddyfile /etc/frankenphp/Caddyfile
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint
+
+RUN chmod +x /usr/local/bin/docker-entrypoint \
+    && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
+    && chown -R www-data:www-data /app/storage /app/bootstrap/cache /app/public/build
+
+ENV PORT=8080 \
+    APP_ENV=production \
+    APP_DEBUG=false \
+    LOG_CHANNEL=stderr \
+    VIEW_COMPILED_PATH=/tmp/laravel/views \
+    APP_CONFIG_CACHE=/tmp/laravel/cache/config.php \
+    APP_ROUTES_CACHE=/tmp/laravel/cache/routes.php \
+    APP_EVENTS_CACHE=/tmp/laravel/cache/events.php \
+    APP_SERVICES_CACHE=/tmp/laravel/cache/services.php \
+    APP_PACKAGES_CACHE=/tmp/laravel/cache/packages.php \
+    XDG_CONFIG_HOME=/tmp/caddy/config \
+    XDG_DATA_HOME=/tmp/caddy/data
+
+USER www-data
+
+EXPOSE 8080
+
+ENTRYPOINT ["docker-entrypoint"]
+CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]

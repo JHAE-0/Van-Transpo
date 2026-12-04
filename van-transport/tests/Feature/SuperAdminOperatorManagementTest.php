@@ -38,7 +38,8 @@ class SuperAdminOperatorManagementTest extends TestCase
         $terminal = Stop::factory()->create();
 
         $response = $this->actingAs($owner)->post(route('system.operators.store'), [
-            'name' => 'New Terminal Operator',
+            'first_name' => 'New',
+            'last_name' => 'Terminal Operator',
             'email' => 'new.operator@example.com',
             'phone' => '09171112233',
             'password' => 'password123',
@@ -63,7 +64,8 @@ class SuperAdminOperatorManagementTest extends TestCase
         $owner = User::factory()->superAdmin()->create();
 
         $response = $this->actingAs($owner)->post(route('system.operators.store'), [
-            'name' => 'New Terminal Operator',
+            'first_name' => 'New',
+            'last_name' => 'Terminal Operator',
             'email' => 'new.terminal.operator@example.com',
             'phone' => '+639171112244',
             'password' => 'password123',
@@ -90,7 +92,8 @@ class SuperAdminOperatorManagementTest extends TestCase
         $terminal = Stop::factory()->create();
 
         $this->actingAs($owner)->post(route('system.operators.store'), [
-            'name' => 'No Phone Operator',
+            'first_name' => 'No',
+            'last_name' => 'Phone Operator',
             'email' => 'nophone.operator@example.com',
             'phone' => '',
             'password' => 'password123',
@@ -100,7 +103,8 @@ class SuperAdminOperatorManagementTest extends TestCase
         ])->assertSessionHasErrors('phone');
 
         $this->actingAs($owner)->post(route('system.operators.store'), [
-            'name' => 'Bad Phone Operator',
+            'first_name' => 'Bad',
+            'last_name' => 'Phone Operator',
             'email' => 'badphone.operator@example.com',
             'phone' => '12345',
             'password' => 'password123',
@@ -117,7 +121,8 @@ class SuperAdminOperatorManagementTest extends TestCase
         $terminal = Stop::factory()->create();
 
         $response = $this->actingAs($owner)->post(route('system.operators.store'), [
-            'name' => 'Duplicate Operator',
+            'first_name' => 'Duplicate',
+            'last_name' => 'Operator',
             'email' => $existing->email,
             'phone' => '09171112255',
             'password' => 'password123',
