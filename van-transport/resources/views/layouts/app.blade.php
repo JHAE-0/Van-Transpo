@@ -10,6 +10,8 @@
     @stack('styles')
 </head>
 <body class="flex flex-col min-h-full font-sans text-slate-800 antialiased bg-slate-50">
+    @php($hideSiteNav = trim($__env->yieldContent('hide_nav')) !== '')
+
     <!-- Navigation -->
     <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-50 shadow-xs">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -26,6 +28,7 @@
                     </a>
                 </div>
 
+                @unless ($hideSiteNav)
                 <nav class="hidden md:flex items-center space-x-6">
                     <a href="{{ route('home') }}" class="text-sm font-medium {{ request()->routeIs('home') ? 'text-amber-600 font-semibold' : 'text-slate-600 hover:text-slate-900' }} transition">
                         Home
@@ -74,10 +77,12 @@
                         </a>
                     @endauth
                 </div>
+                @endunless
             </div>
         </div>
 
         <!-- Mobile navigation bar -->
+        @unless ($hideSiteNav)
         <nav aria-label="Mobile navigation" class="md:hidden border-t border-slate-100 bg-slate-50/80">
             <div class="max-w-7xl mx-auto px-2 py-1.5 flex items-center justify-around gap-1 overflow-x-auto">
                 <a href="{{ route('home') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('home') ? 'bg-amber-100/80 text-amber-700 font-semibold' : 'font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100' }}">
@@ -109,6 +114,7 @@
                 @endauth
             </div>
         </nav>
+        @endunless
     </header>
 
     <!-- Flash Notifications -->

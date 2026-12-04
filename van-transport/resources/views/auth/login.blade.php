@@ -2,6 +2,8 @@
 
 @section('title', 'Student Log In - PUP Lopez Van Transport')
 
+@section('hide_nav', 'true')
+
 @section('content')
 @php
     $speedingVans = [
