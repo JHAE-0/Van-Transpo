@@ -220,8 +220,10 @@ The app ships with a container deployment: `Dockerfile.vercel`, `Caddyfile`, `do
 ### Connection strings
 Prisma Postgres provides two strings that share the same credentials but differ by host:
 
-- **Direct** (`db.prisma.io`) — use for the SQL change scripts and `php artisan db:seed` only.
-- **Pooled** (`pooled.db.prisma.io`) — use for the running app (`DB_URL`). The direct host has a small connection limit and will be exhausted by serverless instances.
+- **Direct** (`db.prisma.io`) — use this for `DB_URL`, the SQL change scripts, and `php artisan db:seed`. The rate limiter and reservation code rely on database transactions with row locks, which fail through Prisma's PgBouncer pooler (`SQLSTATE[25P02]`).
+- **Pooled** (`pooled.db.prisma.io`) — do **not** use it as `DB_URL` while `CACHE_STORE=database`; every throttled POST (login, register, etc.) returns 500. It is only safe if you replace all transaction/lock-based code and stop using the database cache.
+
+The direct host has a smaller connection limit, but the Vercel container runtime keeps a long-lived process, so it is fine at this app's scale.
 
 ### Environment variables (Production)
 
@@ -233,7 +235,7 @@ APP_KEY=base64:<stable-production-key>
 PORT=8080
 
 DB_CONNECTION=pgsql
-DB_URL=postgres://USER:PASSWORD@pooled.db.prisma.io:5432/postgres?sslmode=require
+DB_URL=postgres://USER:PASSWORD@db.prisma.io:5432/postgres?sslmode=require
 DB_SSLMODE=require
 
 SESSION_DRIVER=database
