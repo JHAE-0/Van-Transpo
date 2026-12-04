@@ -158,6 +158,44 @@ class OneReservationPerDateTest extends TestCase
         ])->assertRedirect(route('reservations.confirmation'));
     }
 
+    public function test_student_can_rebook_later_trip_after_earlier_same_day_reservation_departed(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-07 10:00:00', 'Asia/Manila'));
+        $todayStr = now()->setTimezone('Asia/Manila')->toDateString();
+
+        [, $tripA, $tripB] = $this->createStopWithTwoTrips('08:00:00', '12:00:00');
+        $student = User::factory()->create();
+
+        $departed = Reservation::create([
+            'trip_id' => $tripA->id,
+            'user_id' => $student->id,
+            'travel_date' => $todayStr,
+            'name' => $student->name,
+            'contact_number' => $student->phone,
+            'code' => 'DEPART',
+            'status' => 'active',
+            'seat_number' => 1,
+        ]);
+
+        $this->actingAs($student)->get(route('home'))
+            ->assertStatus(200)
+            ->assertDontSee('1 Booking Per Date Limit');
+
+        $this->actingAs($student)->post("/trips/{$tripB->id}/reserve", [
+            'date' => $todayStr,
+            'seat_number' => 2,
+        ])->assertRedirect(route('reservations.confirmation'));
+
+        $this->assertDatabaseHas('reservations', [
+            'user_id' => $student->id,
+            'trip_id' => $tripB->id,
+            'travel_date' => $todayStr,
+            'status' => 'active',
+            'seat_number' => 2,
+        ]);
+        $this->assertSame('no_show', $departed->fresh()->status);
+    }
+
     public function test_student_site_ui_disables_other_reservations_and_shows_notice_for_reserved_date(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-12-07 06:00:00', 'Asia/Manila'));

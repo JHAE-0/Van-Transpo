@@ -165,12 +165,26 @@ class ReservationController extends Controller
                     throw new \DomainException('Sorry, this trip has reached full capacity for the selected date.');
                 }
 
-                // Enforce one active reservation per student per travel date across all trips and seats.
-                $existingActiveReservation = Reservation::with('trip')
+                // Expired bookings for the date no longer block rebooking; release them first
+                // so the one-active-per-user-per-date unique index allows the new reservation.
+                $activeReservationsForDate = Reservation::with('trip')
                     ->where('user_id', $user->id)
                     ->where('travel_date', $travelDateStr)
                     ->where('status', 'active')
-                    ->first();
+                    ->get();
+
+                // Enforce one active reservation per student per travel date across all trips and seats.
+                // Determine the blocker before mutating any status, since isExpired() only
+                // applies while the reservation is still active.
+                $existingActiveReservation = $activeReservationsForDate
+                    ->first(fn (Reservation $reservation) => ! $reservation->isExpired());
+
+                $activeReservationsForDate
+                    ->filter(fn (Reservation $reservation) => $reservation->isExpired())
+                    ->each(function (Reservation $reservation) {
+                        $reservation->status = 'no_show';
+                        $reservation->save();
+                    });
 
                 if ($existingActiveReservation) {
                     if ($existingActiveReservation->trip_id === $lockedTrip->id) {
