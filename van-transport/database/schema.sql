@@ -14,7 +14,7 @@ CREATE TABLE trips (
   destination    TEXT NOT NULL,
   departure_time TIME(0) NOT NULL,
   fare           NUMERIC(8, 2) NOT NULL,
-  capacity       INTEGER NOT NULL CHECK (capacity > 0),
+  capacity       INTEGER NOT NULL CHECK (capacity IN (12, 13)),
   days_of_week   JSONB NOT NULL DEFAULT '[1,2,3,4,5,6,7]',
   is_active      BOOLEAN NOT NULL DEFAULT TRUE,
   created_at     TIMESTAMP(0) NOT NULL DEFAULT NOW(),
@@ -28,16 +28,26 @@ CREATE TABLE users (
   id             SERIAL PRIMARY KEY,
   name           TEXT NOT NULL,
   email          TEXT UNIQUE,
-  phone          TEXT UNIQUE,
+  phone          TEXT,
   password       TEXT NOT NULL,
   role           TEXT NOT NULL DEFAULT 'student'
-                 CHECK (role IN ('student', 'admin')),
+                 CHECK (role IN ('student', 'operator', 'super_admin')),
+  terminal_id    INTEGER REFERENCES stops (id) ON DELETE SET NULL,
+  is_active      BOOLEAN NOT NULL DEFAULT TRUE,
   remember_token TEXT,
   created_at     TIMESTAMP(0) NOT NULL DEFAULT NOW(),
   updated_at     TIMESTAMP(0) NOT NULL DEFAULT NOW(),
-  CONSTRAINT users_student_phone_required
-    CHECK (role = 'admin' OR phone IS NOT NULL)
+  CONSTRAINT users_staff_phone_not_required
+    CHECK (role = 'super_admin' OR phone IS NOT NULL),
+  CONSTRAINT users_operator_requires_terminal
+    CHECK (role <> 'operator' OR terminal_id IS NOT NULL)
 );
+
+CREATE UNIQUE INDEX users_phone_unique
+  ON users (phone)
+  WHERE phone IS NOT NULL AND phone <> '09*********';
+
+CREATE INDEX users_terminal_id_idx ON users (terminal_id);
 
 CREATE TABLE reservations (
   id             SERIAL PRIMARY KEY,
@@ -70,6 +80,11 @@ CREATE UNIQUE INDEX reservations_one_active_per_contact
 -- One active reservation per user per trip per date
 CREATE UNIQUE INDEX reservations_one_active_per_user
   ON reservations (trip_id, travel_date, user_id)
+  WHERE status = 'active' AND user_id IS NOT NULL;
+
+-- One active reservation per user per travel date across all trips
+CREATE UNIQUE INDEX reservations_one_active_per_user_date
+  ON reservations (user_id, travel_date)
   WHERE status = 'active' AND user_id IS NOT NULL;
 
 -- Two active bookings cannot hold the same seat on the same trip and date

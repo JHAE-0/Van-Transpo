@@ -65,6 +65,15 @@
             </div>
         </div>
 
+        @if ($existingDateReservation)
+            <div class="mb-5">
+                @include('reservations.partials.date-limit-notice', [
+                    'reservation' => $existingDateReservation,
+                    'dateLabel' => $travelDate->format('M j, Y'),
+                ])
+            </div>
+        @endif
+
         <form action="{{ route('trips.reserve.store', $trip->id) }}" method="POST" class="space-y-4">
             @csrf
             <input type="hidden" name="date" value="{{ $travelDateStr }}">
@@ -73,6 +82,7 @@
             @include('reservations.partials.van-seat-map', [
                 'trip' => $trip,
                 'occupiedSeats' => $occupiedSeats,
+                'seatSelectionDisabled' => $existingDateReservation !== null,
             ])
 
             <!-- Short Privacy Notice -->
@@ -87,12 +97,22 @@
             </div>
 
             <div class="pt-2">
-                <button
-                    type="submit"
-                    class="w-full inline-flex justify-center items-center px-5 py-3 rounded-xl bg-amber-500 text-white font-bold text-sm hover:bg-amber-600 active:bg-amber-700 transition shadow-xs cursor-pointer"
-                >
-                    Confirm & Reserve 1 Seat (₱{{ number_format((float) $trip->fare, 2) }})
-                </button>
+                @if ($existingDateReservation)
+                    <button
+                        type="submit"
+                        disabled
+                        class="w-full inline-flex justify-center items-center px-5 py-3 rounded-xl bg-slate-200 text-slate-500 font-bold text-sm cursor-not-allowed"
+                    >
+                        Reservation Limit Reached for This Date
+                    </button>
+                @else
+                    <button
+                        type="submit"
+                        class="w-full inline-flex justify-center items-center px-5 py-3 rounded-xl bg-amber-500 text-white font-bold text-sm hover:bg-amber-600 active:bg-amber-700 transition shadow-xs cursor-pointer"
+                    >
+                        Confirm & Reserve 1 Seat (₱{{ number_format((float) $trip->fare, 2) }})
+                    </button>
+                @endif
             </div>
         </form>
     </div>

@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 
 class HomeController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $timezone = 'Asia/Manila';
         $today = now()->setTimezone($timezone)->startOfDay();
@@ -37,10 +37,11 @@ class HomeController extends Controller
             ->pluck('aggregate', 'trip_id');
 
         $upcomingTrips = $todayTrips
-            ->filter(fn (Trip $trip) => !$trip->isPastCutoff($today))
+            ->filter(fn (Trip $trip) => ! $trip->isPastCutoff($today))
             ->map(function (Trip $trip) use ($activeCountsByTrip) {
                 $booked = (int) ($activeCountsByTrip[$trip->id] ?? 0);
                 $trip->seats_left = max(0, $trip->capacity - $booked);
+
                 return $trip;
             })
             ->take(5)
@@ -59,6 +60,8 @@ class HomeController extends Controller
             ->take(6)
             ->values();
 
+        $activeTodayReservation = $request->user()?->activeReservationForDate($todayStr);
+
         return view('home', [
             'today' => $todayStr,
             'todayFormatted' => $today->format('l, F j, Y'),
@@ -70,6 +73,7 @@ class HomeController extends Controller
             'todayTripsCount' => $todayTrips->count(),
             'upcomingTrips' => $upcomingTrips,
             'popularDestinations' => $popularDestinations,
+            'activeTodayReservation' => $activeTodayReservation,
         ]);
     }
 

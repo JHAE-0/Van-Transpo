@@ -18,21 +18,54 @@
         <form action="{{ route('register.post') }}" method="POST" class="space-y-4">
             @csrf
 
-            <div>
-                <label for="name" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                    Full Name <span class="text-rose-500">*</span>
-                </label>
-                <input
-                    type="text"
-                    id="name"
-                    name="name"
-                    value="{{ old('name') }}"
-                    required
-                    autofocus
-                    maxlength="100"
-                    placeholder="e.g. Juan Dela Cruz"
-                    class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition outline-hidden"
-                >
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div class="sm:col-span-7">
+                    <label for="first_name" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
+                        First Name <span class="text-rose-500">*</span>
+                    </label>
+                    <input
+                        type="text"
+                        id="first_name"
+                        name="first_name"
+                        value="{{ old('first_name') }}"
+                        required
+                        autofocus
+                        maxlength="50"
+                        placeholder="e.g. Juan"
+                        class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition outline-hidden"
+                    >
+                </div>
+
+                <div class="sm:col-span-5">
+                    <label for="middle_initial" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
+                        Middle Initial
+                    </label>
+                    <input
+                        type="text"
+                        id="middle_initial"
+                        name="middle_initial"
+                        value="{{ old('middle_initial') }}"
+                        maxlength="5"
+                        placeholder="e.g. R"
+                        class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition outline-hidden"
+                    >
+                </div>
+
+                <div class="sm:col-span-12">
+                    <label for="last_name" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
+                        Last Name <span class="text-rose-500">*</span>
+                    </label>
+                    <input
+                        type="text"
+                        id="last_name"
+                        name="last_name"
+                        value="{{ old('last_name') }}"
+                        required
+                        maxlength="50"
+                        placeholder="e.g. Dela Cruz"
+                        class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition outline-hidden"
+                    >
+                </div>
             </div>
 
             <div>
@@ -95,7 +128,7 @@
             <a href="{{ route('login') }}" class="font-semibold text-amber-600 hover:underline">Log in</a>
         </p>
         <p class="text-2xs text-slate-400 text-center mt-3">
-            Admin accounts are created by the van operator.
+            Operator accounts are created by the system owner.
         </p>
     </div>
 </div>

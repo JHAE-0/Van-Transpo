@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\ActivityLogService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -41,7 +42,11 @@ class AuthController extends Controller
 
         $remember = $request->boolean('remember');
 
-        if (! Auth::attempt(['phone' => $value, 'password' => $credentials['password']], $remember)) {
+        if (! Auth::attempt([
+            'phone' => $value,
+            'password' => $credentials['password'],
+            'role' => 'student',
+        ], $remember)) {
             throw ValidationException::withMessages([
                 'identifier' => 'The provided credentials do not match our records.',
             ]);
@@ -55,6 +60,21 @@ class AuthController extends Controller
 
     public function logout(Request $request): RedirectResponse
     {
+        $user = $request->user();
+        if ($user && ($user->isSuperAdmin() || $user->isOperator())) {
+            $user->loadMissing('terminal');
+            app(ActivityLogService::class)->record(
+                actor: $user,
+                action: $user->isSuperAdmin() ? 'system.logout' : 'operator.logout',
+                description: $user->isSuperAdmin() ? 'Signed out of System Console' : 'Signed out of Operator Panel',
+                method: 'POST',
+                path: '/'.ltrim($request->path(), '/'),
+                terminalId: $user->terminal_id,
+                terminalName: $user->terminal?->name,
+                ipAddress: $request->ip(),
+            );
+        }
+
         Auth::logout();
 
         $request->session()->invalidate();
@@ -66,8 +86,14 @@ class AuthController extends Controller
 
     private function redirectForUser(User $user): RedirectResponse
     {
-        return redirect()->intended(
-            $user->isAdmin() ? route('admin.dashboard') : route('reservations.my')
-        );
+        if ($user->isSuperAdmin()) {
+            return redirect()->intended(route('system.operators.index'));
+        }
+
+        if ($user->isOperator()) {
+            return redirect()->intended(route('operator.dashboard'));
+        }
+
+        return redirect()->intended(route('home'));
     }
 }

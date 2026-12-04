@@ -32,7 +32,7 @@ class SearchController extends Controller
         $stopId = $request->query('stop_id');
         $stopId = is_numeric($stopId) ? (int) $stopId : null;
         $timeSlot = (string) $request->query('time_slot', '');
-        if (!in_array($timeSlot, ['morning', 'afternoon', 'evening'], true)) {
+        if (! in_array($timeSlot, ['morning', 'afternoon', 'evening'], true)) {
             $timeSlot = '';
         }
 
@@ -52,7 +52,7 @@ class SearchController extends Controller
             $query->where('departure_time', '<', '12:00:00');
         } elseif ($timeSlot === 'afternoon') {
             $query->where('departure_time', '>=', '12:00:00')
-                  ->where('departure_time', '<', '17:00:00');
+                ->where('departure_time', '<', '17:00:00');
         } elseif ($timeSlot === 'evening') {
             $query->where('departure_time', '>=', '17:00:00');
         }
@@ -64,7 +64,8 @@ class SearchController extends Controller
         })->map(function ($trip) use ($dateStr, $selectedDate) {
             $trip->seats_left = $trip->seatsLeftForDate($dateStr);
             $trip->is_past_cutoff = $trip->isPastCutoff($selectedDate);
-            $trip->is_available = $trip->seats_left > 0 && !$trip->is_past_cutoff;
+            $trip->is_available = $trip->seats_left > 0 && ! $trip->is_past_cutoff;
+
             return $trip;
         })->values();
 
@@ -75,6 +76,8 @@ class SearchController extends Controller
             ->orderBy('destination')
             ->limit(6)
             ->pluck('destination');
+
+        $activeReservationForDate = $request->user()?->activeReservationForDate($dateStr);
 
         return view('search', [
             'destination' => $destination,
@@ -88,6 +91,7 @@ class SearchController extends Controller
             'maxDate' => $maxDate->toDateString(),
             'selectedDate' => $dateStr,
             'selectedDateCarbon' => $selectedDate,
+            'activeReservationForDate' => $activeReservationForDate,
         ]);
     }
 }

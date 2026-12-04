@@ -1,6 +1,8 @@
 <?php
 
-use App\Http\Middleware\EnsureUserIsAdmin;
+use App\Http\Middleware\EnsureUserIsOperator;
+use App\Http\Middleware\EnsureUserIsSuperAdmin;
+use App\Http\Middleware\RecordAdminActivity;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,12 +15,22 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('admin', 'admin/*')
-            ? route('admin.login')
-            : route('login'));
+        $middleware->redirectGuestsTo(function (Request $request) {
+            if ($request->is('operator', 'operator/*')) {
+                return route('operator.login');
+            }
+
+            if ($request->is('system', 'system/*')) {
+                return route('system.login');
+            }
+
+            return route('login');
+        });
 
         $middleware->alias([
-            'admin' => EnsureUserIsAdmin::class,
+            'operator' => EnsureUserIsOperator::class,
+            'super_admin' => EnsureUserIsSuperAdmin::class,
+            'record_activity' => RecordAdminActivity::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

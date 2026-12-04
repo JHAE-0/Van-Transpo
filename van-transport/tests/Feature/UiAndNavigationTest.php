@@ -43,15 +43,15 @@ class UiAndNavigationTest extends TestCase
         $response->assertDontSee('href="'.route('register').'"', false);
     }
 
-    public function test_admin_navigation_hides_my_reservations_link(): void
+    public function test_operator_navigation_hides_my_reservations_link(): void
     {
-        $admin = User::factory()->admin()->create();
+        $operator = User::factory()->operator()->create();
 
-        $response = $this->actingAs($admin)->get('/');
+        $response = $this->actingAs($operator)->get('/');
 
         $response->assertStatus(200);
         $response->assertDontSee('href="'.route('reservations.my').'"', false);
-        $response->assertSee('href="'.route('admin.dashboard').'"', false);
+        $response->assertSee('href="'.route('operator.dashboard').'"', false);
     }
 
     public function test_map_page_renders_side_by_side_controls_and_click_lock(): void

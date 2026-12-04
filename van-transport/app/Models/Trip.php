@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -48,6 +49,11 @@ class Trip extends Model
         return $this->hasMany(Reservation::class, 'trip_id');
     }
 
+    public function scopeForTerminal(Builder $query, int $terminalId): Builder
+    {
+        return $query->where('stop_id', $terminalId);
+    }
+
     public function seatsLeftForDate(string|Carbon $date): int
     {
         $dateStr = $date instanceof Carbon ? $date->toDateString() : Carbon::parse($date)->toDateString();
@@ -67,10 +73,32 @@ class Trip extends Model
      */
     public function seatLayout(): array
     {
-        $capacity = max(0, (int) $this->capacity);
+        return self::layoutForCapacity((int) $this->capacity);
+    }
+
+    /**
+     * Build the van's seat rows for an arbitrary capacity.
+     *
+     * @return array<int, array{type: string, seats: array<int, int>}>
+     */
+    public static function layoutForCapacity(int $capacity): array
+    {
+        $capacity = max(0, $capacity);
 
         if ($capacity === 0) {
             return [];
+        }
+
+        // A 12-seater mirrors the 13-seat shell but drops the middle seat of
+        // the rear row, leaving a visible gap between the two back seats.
+        if ($capacity === 12) {
+            return [
+                ['type' => 'front', 'seats' => [1]],
+                ['type' => 'middle', 'seats' => [2, 3, 4]],
+                ['type' => 'middle', 'seats' => [5, 6, 7]],
+                ['type' => 'middle', 'seats' => [8, 9, 10]],
+                ['type' => 'back', 'seats' => [11, 12], 'center_gap' => true],
+            ];
         }
 
         $frontOptions = (array) config('transport.seat_layout.front_options', [2, 1]);

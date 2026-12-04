@@ -16,20 +16,22 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // 1. Admin account from .env
-        $adminEmail = env('ADMIN_EMAIL');
-        $adminPassword = env('ADMIN_PASSWORD');
+        // 1. System owner (super admin) account from .env
+        $superAdminEmail = env('SUPER_ADMIN_EMAIL');
+        $superAdminPassword = env('SUPER_ADMIN_PASSWORD');
 
-        if (empty($adminEmail) || empty($adminPassword)) {
-            throw new RuntimeException('ADMIN_EMAIL and ADMIN_PASSWORD must be configured in .env before running seeds.');
+        if (empty($superAdminEmail) || empty($superAdminPassword)) {
+            throw new RuntimeException('SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD must be configured in .env before running seeds.');
         }
 
         User::updateOrCreate(
-            ['email' => strtolower($adminEmail)],
+            ['email' => strtolower($superAdminEmail)],
             [
-                'name' => 'System Administrator',
-                'password' => Hash::make($adminPassword),
-                'role' => 'admin',
+                'name' => 'System Owner',
+                'password' => Hash::make($superAdminPassword),
+                'role' => 'super_admin',
+                'terminal_id' => null,
+                'is_active' => true,
                 'updated_at' => now(),
                 'created_at' => now(),
             ]
@@ -50,24 +52,6 @@ class DatabaseSeeder extends Seeder
                 'latitude' => 13.888500,
                 'longitude' => 122.261800,
             ],
-            [
-                'name' => '[Sample] Lopez Town Plaza Stop',
-                'description' => '[Sample Data] Designated commuter waiting area adjacent to Lopez Municipal Hall and Town Plaza.',
-                'latitude' => 13.886000,
-                'longitude' => 122.260500,
-            ],
-            [
-                'name' => '[Sample] Maharlika Highway Junction Stop',
-                'description' => '[Sample Data] Highway crossing stop for northbound and southbound provincial van transit.',
-                'latitude' => 13.879000,
-                'longitude' => 122.257000,
-            ],
-            [
-                'name' => '[Sample] Brgy. Magsaysay Crossing Stop',
-                'description' => '[Sample Data] Coastal highway junction stop connecting rural barangays and coastal transit.',
-                'latitude' => 13.892000,
-                'longitude' => 122.265000,
-            ],
         ];
 
         $seededStops = [];
@@ -84,7 +68,30 @@ class DatabaseSeeder extends Seeder
             );
         }
 
-        // 3. Sample Trips with departure times, fares, capacities
+        // 3. Sample terminal operator accounts (one per sample terminal)
+        $sampleOperatorPassword = env('SAMPLE_OPERATOR_PASSWORD');
+
+        if (! empty($sampleOperatorPassword)) {
+            foreach (array_values($seededStops) as $index => $stop) {
+                User::updateOrCreate(
+                    ['email' => sprintf('operator%d@example.com', $index + 1)],
+                    [
+                        'name' => '[Sample] Operator - '.$stop->name,
+                        'phone' => '09*********',
+                        'password' => Hash::make($sampleOperatorPassword),
+                        'role' => 'operator',
+                        'terminal_id' => $stop->id,
+                        'is_active' => true,
+                        'updated_at' => now(),
+                        'created_at' => now(),
+                    ]
+                );
+            }
+        } else {
+            $this->command?->warn('SAMPLE_OPERATOR_PASSWORD is not set; sample operator accounts were skipped.');
+        }
+
+        // 4. Sample Trips with departure times, fares, capacities
         $tripsData = [
             // PUP Lopez Campus Terminal Trips
             [
@@ -92,7 +99,7 @@ class DatabaseSeeder extends Seeder
                 'destination' => 'Lucena City (Grand Terminal)',
                 'departure_time' => '06:00:00',
                 'fare' => 140.00,
-                'capacity' => 14,
+                'capacity' => 13,
                 'days_of_week' => [1, 2, 3, 4, 5], // Mon-Fri
                 'is_active' => true,
             ],
@@ -101,7 +108,7 @@ class DatabaseSeeder extends Seeder
                 'destination' => 'Lucena City (Grand Terminal)',
                 'departure_time' => '13:00:00',
                 'fare' => 140.00,
-                'capacity' => 14,
+                'capacity' => 13,
                 'days_of_week' => [1, 2, 3, 4, 5, 6], // Mon-Sat
                 'is_active' => true,
             ],
@@ -110,7 +117,7 @@ class DatabaseSeeder extends Seeder
                 'destination' => 'Gumaca Town Proper',
                 'departure_time' => '07:30:00',
                 'fare' => 50.00,
-                'capacity' => 14,
+                'capacity' => 13,
                 'days_of_week' => [1, 2, 3, 4, 5, 6, 7], // Daily
                 'is_active' => true,
             ],
@@ -119,7 +126,7 @@ class DatabaseSeeder extends Seeder
                 'destination' => 'Calauag Central',
                 'departure_time' => '17:15:00',
                 'fare' => 45.00,
-                'capacity' => 14,
+                'capacity' => 13,
                 'days_of_week' => [1, 2, 3, 4, 5],
                 'is_active' => true,
             ],
@@ -130,7 +137,7 @@ class DatabaseSeeder extends Seeder
                 'destination' => 'Lucena City (Grand Terminal)',
                 'departure_time' => '05:30:00',
                 'fare' => 140.00,
-                'capacity' => 16,
+                'capacity' => 13,
                 'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
                 'is_active' => true,
             ],
@@ -139,7 +146,7 @@ class DatabaseSeeder extends Seeder
                 'destination' => 'Daet (Camarines Norte)',
                 'departure_time' => '08:00:00',
                 'fare' => 260.00,
-                'capacity' => 14,
+                'capacity' => 13,
                 'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
                 'is_active' => true,
             ],
@@ -148,7 +155,7 @@ class DatabaseSeeder extends Seeder
                 'destination' => 'Calauag Central',
                 'departure_time' => '09:00:00',
                 'fare' => 45.00,
-                'capacity' => 14,
+                'capacity' => 13,
                 'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
                 'is_active' => true,
             ],
@@ -157,67 +164,7 @@ class DatabaseSeeder extends Seeder
                 'destination' => 'Gumaca Town Proper',
                 'departure_time' => '11:00:00',
                 'fare' => 50.00,
-                'capacity' => 14,
-                'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
-                'is_active' => true,
-            ],
-
-            // Lopez Town Plaza Stop Trips
-            [
-                'stop_name' => '[Sample] Lopez Town Plaza Stop',
-                'destination' => 'Lucena City (Grand Terminal)',
-                'departure_time' => '07:00:00',
-                'fare' => 140.00,
-                'capacity' => 14,
-                'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
-                'is_active' => true,
-            ],
-            [
-                'stop_name' => '[Sample] Lopez Town Plaza Stop',
-                'destination' => 'Hondagua Port',
-                'departure_time' => '08:30:00',
-                'fare' => 35.00,
-                'capacity' => 12,
-                'days_of_week' => [1, 2, 3, 4, 5, 6],
-                'is_active' => true,
-            ],
-
-            // Maharlika Highway Junction Stop Trips
-            [
-                'stop_name' => '[Sample] Maharlika Highway Junction Stop',
-                'destination' => 'Lucena City (Grand Terminal)',
-                'departure_time' => '06:45:00',
-                'fare' => 140.00,
-                'capacity' => 14,
-                'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
-                'is_active' => true,
-            ],
-            [
-                'stop_name' => '[Sample] Maharlika Highway Junction Stop',
-                'destination' => 'Daet (Camarines Norte)',
-                'departure_time' => '08:45:00',
-                'fare' => 260.00,
-                'capacity' => 14,
-                'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
-                'is_active' => true,
-            ],
-
-            // Brgy. Magsaysay Crossing Stop Trips
-            [
-                'stop_name' => '[Sample] Brgy. Magsaysay Crossing Stop',
-                'destination' => 'Calauag Central',
-                'departure_time' => '07:15:00',
-                'fare' => 40.00,
-                'capacity' => 14,
-                'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
-                'is_active' => true,
-            ],
-            [
-                'stop_name' => '[Sample] Brgy. Magsaysay Crossing Stop',
-                'destination' => 'Gumaca Town Proper',
-                'departure_time' => '08:15:00',
-                'fare' => 55.00,
-                'capacity' => 14,
+                'capacity' => 13,
                 'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
                 'is_active' => true,
             ],

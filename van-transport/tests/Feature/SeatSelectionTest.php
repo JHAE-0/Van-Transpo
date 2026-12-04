@@ -29,7 +29,7 @@ class SeatSelectionTest extends TestCase
 
     public function test_seat_layout_matches_capacity(): void
     {
-        foreach ([12, 13, 14, 16] as $capacity) {
+        foreach ([12, 13] as $capacity) {
             $trip = new Trip(['capacity' => $capacity]);
 
             $seats = collect($trip->seatLayout())
@@ -40,6 +40,28 @@ class SeatSelectionTest extends TestCase
             $this->assertCount($capacity, $seats);
             $this->assertEquals(range(1, $capacity), $seats);
         }
+    }
+
+    public function test_seat_layout_uses_expected_rows_for_12_and_13_seats(): void
+    {
+        $twelveSeatLayout = (new Trip(['capacity' => 12]))->seatLayout();
+        $thirteenSeatLayout = (new Trip(['capacity' => 13]))->seatLayout();
+
+        $this->assertSame([
+            ['type' => 'front', 'seats' => [1]],
+            ['type' => 'middle', 'seats' => [2, 3, 4]],
+            ['type' => 'middle', 'seats' => [5, 6, 7]],
+            ['type' => 'middle', 'seats' => [8, 9, 10]],
+            ['type' => 'back', 'seats' => [11, 12], 'center_gap' => true],
+        ], $twelveSeatLayout);
+
+        $this->assertSame([
+            ['type' => 'front', 'seats' => [1]],
+            ['type' => 'middle', 'seats' => [2, 3, 4]],
+            ['type' => 'middle', 'seats' => [5, 6, 7]],
+            ['type' => 'middle', 'seats' => [8, 9, 10]],
+            ['type' => 'back', 'seats' => [11, 12, 13]],
+        ], $thirteenSeatLayout);
     }
 
     public function test_reserve_page_marks_taken_seats_as_disabled(): void

@@ -1,13 +1,13 @@
 # Map and Reservation System for Van Transport (PUP Lopez)
 
-A web system for commuters and students of Polytechnic University of the Philippines (PUP) Lopez Branch in Lopez, Quezon. It provides an interactive Leaflet map of local van terminals and stops, real-time departure schedules, fares, and seat availability, allowing students to create a commuter account, sign in, and reserve seats online. An administrative portal enables van operators to manage stops, routes, and passenger boarding manifests.
+A web system for commuters and students of Polytechnic University of the Philippines (PUP) Lopez Branch in Lopez, Quezon. It provides an interactive Leaflet map of local van terminals and stops, real-time departure schedules, fares, and seat availability, allowing students to create a commuter account, sign in, and reserve seats online. A multi-tenant terminal operator portal lets each operator manage only their own terminal, trips, and passenger boarding manifests, while a system owner console provisions operator accounts.
 
 ---
 
 ## 1. System Features
 
 ### Student / Commuter Side
-- **Commuter Accounts:** Students register with name, Philippine mobile number, and password, then verify the number with a 6-digit SMS code before signing in. Administrators sign in with email through a separate `/admin/login` page.
+- **Commuter Accounts:** Students register with name, Philippine mobile number, and password, then verify the number with a 6-digit SMS code before signing in. Terminal operators sign in with email through `/operator/login`; the system owner signs in at `/system/login`.
 - **Interactive Route Map:** Leaflet + OpenStreetMap displaying van terminals and stops across Lopez, Quezon.
 - **Schedule & Availability by Date:** Select any travel date (up to 7 days ahead) to view operating trips, departure times, fares, and real-time remaining seat counts.
 - **Destination Search:** Instant, case-insensitive partial search (`ILIKE`) for destination towns (e.g. Lucena, Daet, Gumaca, Calauag).
@@ -18,12 +18,17 @@ A web system for commuters and students of Polytechnic University of the Philipp
 - **Departure Cutoff:** Automatically closes reservations 15 minutes prior to scheduled departure.
 - **Rate Limiting:** Protects login, registration, phone verification, booking, and cancellation endpoints against spam (5 requests per minute per IP, 3 for resends).
 
-### Administrator / Operator Portal (`/admin`)
-- **Protected Dashboard:** Requires an admin account and sign-in through `/admin/login`. Shows today's operating schedule overview with live reservation counts, departure statuses, and quick stats.
-- **Stops Management (CRUD):** Add/edit stops with an interactive Leaflet map coordinate picker (click or drag pin to set latitude and longitude).
-- **Trips & Schedules (CRUD):** Configure destination, departure time, fare, vehicle capacity, active status, and operating weekdays (Monday–Sunday).
-- **Boarding Lists & Manifests:** View booked passenger manifests with each passenger's seat number per trip and travel date, plus one-click status updates (`no_show`, `cancelled`, or restore `active`).
-- **Safe Cascading Deletions:** Explicit confirmation prompts detailing that deleting a stop or trip removes associated passenger reservations.
+### Terminal Operator Portal (`/operator`)
+- **Terminal-Scoped Access:** Each operator account is linked to one terminal and can only see and manage that terminal's trips, schedules, and boarding lists. Cross-terminal access is blocked.
+- **Protected Dashboard:** Requires an operator account and sign-in through `/operator/login`. Shows today's operating trips for the operator's terminal with live reservation counts, departure statuses, and seats left.
+- **My Terminal:** Edit the terminal's name, description, and map coordinates with an interactive Leaflet picker.
+- **Trips & Schedules (CRUD):** Configure destination, departure time, fare, vehicle capacity (12 or 13 seats), active status, and operating weekdays. A live van-interior preview sits beside the form and updates with the selected capacity. Trips are always tied to the operator's terminal.
+- **Boarding Lists & Manifests:** View booked passenger manifests with each passenger's seat number per trip and travel date, a visual van-interior seat occupancy map, and one-click status updates (`no_show`, `cancelled`, or restore `active`).
+- **Safe Cascading Deletions:** Explicit confirmation prompts detailing that deleting a trip removes associated passenger reservations.
+
+### System Owner Console (`/system`)
+- **Operator Provisioning:** A super-admin signs in at `/system/login` to create terminal operators, optionally creating a new terminal inline, and to deactivate, reactivate, reset passwords for, or delete operator accounts.
+- **Account-Only Deletion:** Deleting an operator removes only the account; the terminal, trips, and reservations are preserved.
 
 ### Out of Scope (By Design)
 - Online card/e-wallet payments (commuters pay fare directly to the van driver upon boarding).
@@ -98,9 +103,12 @@ SESSION_DRIVER=file
 CACHE_STORE=file
 QUEUE_CONNECTION=sync
 
-# Administrator Account Initial Credentials (used by seeder)
-ADMIN_EMAIL=admin@example.com
-ADMIN_PASSWORD=your-secure-admin-password
+# System Owner Account Initial Credentials (used by seeder)
+SUPER_ADMIN_EMAIL=owner@example.com
+SUPER_ADMIN_PASSWORD=your-secure-owner-password
+
+# Optional: password for seeded sample terminal operator accounts
+SAMPLE_OPERATOR_PASSWORD=your-secure-sample-operator-password
 
 # TextBee SMS Gateway (registration phone verification)
 # Create an API key and register an Android device at https://textbee.dev
@@ -129,14 +137,17 @@ database/changes/001_unified_users.sql
 database/changes/003_allow_guest_reservations.sql
 database/changes/004_require_account_for_reservations.sql
 database/changes/005_add_reservation_seat_number.sql
+database/changes/006_limit_trip_capacity_to_12_or_13.sql
+database/changes/007_terminal_operators.sql
 ```
 If `002_require_account_for_reservations.sql` was already applied, apply `003_allow_guest_reservations.sql` first, then `004_require_account_for_reservations.sql`. The final schema requires `reservations.user_id` (account-only reservations) while enforcing one active reservation per contact number and one active reservation per user for each trip and travel date.
 `005_add_reservation_seat_number.sql` enables per-seat reservations. It is idempotent and adds `reservations.seat_number`, the active-seat check constraint, and the unique seat index. Run it after the account-unification scripts.
+`007_terminal_operators.sql` adds `users.terminal_id` and `users.is_active`, migrates the old `admin` role to `super_admin`, and allows the `student`, `operator`, and `super_admin` roles. Run it after `006`.
 > [!CAUTION]
 > **DO NOT** run `php artisan migrate` or `php artisan migrate:fresh`. Database schema is managed strictly via SQL.
 
 ### Step 5: Seed Sample Demonstration Data
-Run the Laravel seeder to create sample Lopez van stops, recurring trip schedules, and the initial administrator account:
+Run the Laravel seeder to create sample Lopez van terminals, recurring trip schedules, the initial system owner account, and sample terminal operator accounts (when `SAMPLE_OPERATOR_PASSWORD` is set):
 ```bash
 php artisan db:seed
 ```
@@ -152,7 +163,8 @@ Open your browser and navigate to:
 - **Search Trips:** [http://localhost:8000/search](http://localhost:8000/search)
 - **My Reservations:** [http://localhost:8000/my-reservations](http://localhost:8000/my-reservations)
 - **Student Login / Register:** [http://localhost:8000/login](http://localhost:8000/login) and [http://localhost:8000/register](http://localhost:8000/register)
-- **Admin Portal:** Sign in at [http://localhost:8000/admin/login](http://localhost:8000/admin/login) using the seeded `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then open [http://localhost:8000/admin](http://localhost:8000/admin)
+- **Terminal Operator Portal:** Sign in at [http://localhost:8000/operator/login](http://localhost:8000/operator/login) using a seeded operator email and `SAMPLE_OPERATOR_PASSWORD`, then open [http://localhost:8000/operator](http://localhost:8000/operator)
+- **System Owner Console:** Sign in at [http://localhost:8000/system/login](http://localhost:8000/system/login) using `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD`, then open [http://localhost:8000/system](http://localhost:8000/system)
 
 ---
 
@@ -164,7 +176,7 @@ php artisan test --compact
 ```
 
 Test coverage includes:
-- **Account Authentication:** Student registration with TextBee phone verification, mobile-number login normalization, separate admin email login, logout, and guest redirects.
+- **Account Authentication:** Student registration with TextBee phone verification, mobile-number login normalization, separate operator and system-owner email logins, logout, and guest redirects.
 - **Account-Only Reservations:** Guests cannot submit reservations; every booking is linked to the signed-in student's account.
 - **Seats Left Calculation:** Accurate capacity deduction, cancelled/no-show isolation, date isolation.
 - **Seat Selection:** Van layout totals match capacity, taken seats cannot be chosen, and the chosen seat is saved and shown on the confirmation.
@@ -173,7 +185,8 @@ Test coverage includes:
 - **Departure Cutoff Rule:** Rejects bookings past travel dates, beyond 7 days, or within 15 minutes of departure.
 - **My Reservations:** Shows only the signed-in user's bookings and separates active/upcoming from past/cancelled.
 - **Cancel Reservation:** Cancels only the signed-in user's active booking; restores available seats upon cancellation.
-- **Admin Route Protection:** Guests are redirected to `/admin/login`; students receive `403` on `/admin/*` endpoints.
+- **Operator Route Protection & Tenant Isolation:** Guests are redirected to `/operator/login`; students receive `403` on `/operator/*` endpoints; an operator cannot view or modify another terminal's trips or reservations.
+- **System Owner Provisioning:** Only a super-admin can access `/system/*` to create, deactivate, reset, and delete operator accounts.
 
 ---
 
@@ -189,4 +202,4 @@ To apply future schema alterations:
 
 ## 7. Sample Data Notice
 
-All seeded stops (PUP Lopez Campus Hub, Lopez Grand Central Terminal, Town Plaza Stop, Maharlika Junction, Brgy. Magsaysay Crossing) and trip destinations are placeholder demonstration data for testing transit workflows. They can be edited or replaced with live commercial terminal data via the Admin portal.
+All seeded terminals (PUP Lopez Campus Terminal and Lopez Grand Central Terminal) and sample operator accounts, plus the manually created demo terminal, trip destinations, are placeholder demonstration data for testing transit workflows. Terminals can be edited by their operator via **My Terminal**, and operators can be managed from the System Owner Console.

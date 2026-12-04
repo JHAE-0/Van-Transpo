@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Reservation;
 use App\Models\Trip;
 use App\Models\User;
+use App\Services\TextBeeSmsService;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -23,6 +24,8 @@ class ReservationController extends Controller
 
     private const CODE_LENGTH = 6;
 
+    public function __construct(private readonly TextBeeSmsService $smsService) {}
+
     /**
      * Show reservation form for a trip and date.
      */
@@ -30,7 +33,7 @@ class ReservationController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->phone) {
+        if (! $user->isStudent() || ! $user->phone) {
             return redirect()->route('stops.show', $trip->stop_id)
                 ->with('error', 'Only student accounts with a mobile number can reserve seats.');
         }
@@ -74,6 +77,8 @@ class ReservationController extends Controller
                 ->with('error', 'This trip is fully booked for the selected travel date.');
         }
 
+        $existingDateReservation = $user->activeReservationForDate($travelDate);
+
         $occupiedSeats = Reservation::query()
             ->where('trip_id', $trip->id)
             ->where('travel_date', $travelDate->toDateString())
@@ -92,6 +97,7 @@ class ReservationController extends Controller
             'travelDateStr' => $travelDate->toDateString(),
             'seatsLeft' => $seatsLeft,
             'occupiedSeats' => $occupiedSeats,
+            'existingDateReservation' => $existingDateReservation,
         ]);
     }
 
@@ -102,7 +108,7 @@ class ReservationController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->phone) {
+        if (! $user->isStudent() || ! $user->phone) {
             return back()->with('error', 'Only student accounts with a mobile number can reserve seats.');
         }
 
@@ -129,6 +135,9 @@ class ReservationController extends Controller
 
         try {
             $reservation = DB::transaction(function () use ($trip, $user, $travelDate, $travelDateStr, $normalizedContact, $passengerName, $seatNumber) {
+                // Lock the student row first so concurrent bookings across different trips serialize cleanly.
+                User::where('id', $user->id)->lockForUpdate()->firstOrFail();
+
                 // Lock the trip row to serialize concurrent reservations for this trip
                 /** @var Trip $lockedTrip */
                 $lockedTrip = Trip::where('id', $trip->id)->lockForUpdate()->firstOrFail();
@@ -156,15 +165,22 @@ class ReservationController extends Controller
                     throw new \DomainException('Sorry, this trip has reached full capacity for the selected date.');
                 }
 
-                // Check duplicate active reservation for this account
-                $hasActiveBooking = Reservation::where('trip_id', $lockedTrip->id)
-                    ->where('travel_date', $travelDateStr)
+                // Enforce one active reservation per student per travel date across all trips and seats.
+                $existingActiveReservation = Reservation::with('trip')
                     ->where('user_id', $user->id)
+                    ->where('travel_date', $travelDateStr)
                     ->where('status', 'active')
-                    ->exists();
+                    ->first();
 
-                if ($hasActiveBooking) {
-                    throw new \DomainException('You already hold an active reservation for this trip on the selected travel date.');
+                if ($existingActiveReservation) {
+                    if ($existingActiveReservation->trip_id === $lockedTrip->id) {
+                        throw new \DomainException('You already hold an active reservation for this trip on the selected travel date.');
+                    }
+
+                    $existingDestination = $existingActiveReservation->trip?->destination;
+                    $tripHint = $existingDestination ? " ({$existingDestination}, Code: {$existingActiveReservation->code})" : '';
+
+                    throw new \DomainException("You already hold an active reservation for {$travelDate->format('M j, Y')}{$tripHint}. Cancel it from My Reservations before reserving another seat on this date.");
                 }
 
                 if ($seatNumber > $lockedTrip->capacity) {
@@ -202,6 +218,10 @@ class ReservationController extends Controller
                 return back()->withInput()->with('error', 'That seat was just taken. Please choose another seat.');
             }
 
+            if (str_contains($e->getMessage(), 'reservations_one_active_per_user_date')) {
+                return back()->withInput()->with('error', "You already hold an active reservation for {$travelDate->format('M j, Y')}. Cancel it from My Reservations before reserving another seat on this date.");
+            }
+
             if (str_contains($e->getMessage(), 'reservations_one_active_per')) {
                 return back()->withInput()->with('error', 'You already hold an active reservation for this trip on the selected travel date.');
             }
@@ -211,20 +231,20 @@ class ReservationController extends Controller
 
         $trip->load('stop');
 
+        $receiptData = $this->buildReceiptData($reservation);
+        $smsSent = $this->sendReceiptSms($reservation, $receiptData);
+        $hasSmsKey = filled(config('services.textbee.key'));
+
+        $successMessage = match (true) {
+            $hasSmsKey && $smsSent => "Your seat has been successfully reserved! An SMS receipt with code {$reservation->code} has been sent to {$reservation->contact_number}.",
+            $hasSmsKey && ! $smsSent => 'Your seat has been successfully reserved, though we could not send the SMS receipt right now. Please save your code below.',
+            default => 'Your seat has been successfully reserved!',
+        };
+
         // Store confirmation data in session flash (not guessable by URL)
         return redirect()->route('reservations.confirmation')->with([
-            'confirmed_reservation' => [
-                'code' => $reservation->code,
-                'name' => $reservation->name,
-                'contact_number' => $reservation->contact_number,
-                'seat_number' => $reservation->seat_number,
-                'destination' => $trip->destination,
-                'stop_name' => $trip->stop->name,
-                'travel_date' => $travelDate->format('l, F j, Y'),
-                'departure_time' => Carbon::parse($trip->departure_time)->format('h:i A'),
-                'fare' => number_format((float) $trip->fare, 2),
-            ],
-            'success' => 'Your seat has been successfully reserved!',
+            'confirmed_reservation' => $receiptData,
+            'success' => $successMessage,
         ]);
     }
 
@@ -242,6 +262,20 @@ class ReservationController extends Controller
 
         return view('reservations.confirmation', [
             'reservation' => $confirmed,
+            'isReceiptView' => false,
+        ]);
+    }
+
+    /**
+     * Show the receipt for a reservation belonging to the authenticated student.
+     */
+    public function receipt(Request $request, Reservation $reservation): View
+    {
+        abort_unless($reservation->user_id === $request->user()->id, 404);
+
+        return view('reservations.confirmation', [
+            'reservation' => $this->buildReceiptData($reservation),
+            'isReceiptView' => true,
         ]);
     }
 
@@ -331,6 +365,85 @@ class ReservationController extends Controller
             'pastReservations' => $past,
             'user' => $user,
         ];
+    }
+
+    /**
+     * Build the receipt/confirmation payload for a reservation, including terminal operator numbers.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildReceiptData(Reservation $reservation): array
+    {
+        $reservation->loadMissing(['trip.stop']);
+        $trip = $reservation->trip;
+        $stop = $trip?->stop;
+
+        $operatorContacts = [];
+        if ($stop) {
+            $operatorContacts = $stop->operators()
+                ->where('role', 'operator')
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'phone'])
+                ->map(fn (User $operator) => [
+                    'name' => $operator->name,
+                    'phone' => filled($operator->phone) ? $operator->phone : '09*********',
+                ])
+                ->values()
+                ->all();
+        }
+
+        return [
+            'id' => $reservation->id,
+            'code' => $reservation->code,
+            'name' => $reservation->name,
+            'contact_number' => $reservation->contact_number,
+            'seat_number' => $reservation->seat_number,
+            'status' => $reservation->status,
+            'is_expired' => $reservation->isExpired(),
+            'destination' => $trip?->destination ?? '—',
+            'stop_name' => $stop?->name ?? '—',
+            'travel_date' => $reservation->travel_date->format('l, F j, Y'),
+            'departure_time' => $trip ? Carbon::parse($trip->departure_time)->format('h:i A') : '—',
+            'fare' => number_format((float) ($trip?->fare ?? 0), 2),
+            'operator_contacts' => $operatorContacts,
+        ];
+    }
+
+    /**
+     * Send an SMS receipt containing the reservation code and trip summary.
+     *
+     * @param  array<string, mixed>  $receiptData
+     */
+    private function sendReceiptSms(Reservation $reservation, array $receiptData): bool
+    {
+        $operatorPhones = collect($receiptData['operator_contacts'] ?? [])
+            ->pluck('phone')
+            ->filter()
+            ->unique()
+            ->implode(', ');
+
+        $lines = [
+            'PUP Lopez Van Reservation Confirmed!',
+            "Code: {$receiptData['code']}",
+            "Seat: {$receiptData['seat_number']}",
+            "Destination: {$receiptData['destination']}",
+            "Stop: {$receiptData['stop_name']}",
+            "Schedule: {$receiptData['travel_date']} at {$receiptData['departure_time']}",
+            "Fare: PHP {$receiptData['fare']}",
+        ];
+
+        if ($operatorPhones !== '') {
+            $lines[] = "Operator Contact: {$operatorPhones}";
+        }
+
+        $lines[] = 'Arrive 15 mins before departure.';
+
+        return $this->smsService->send(
+            $reservation->contact_number,
+            implode("\n", $lines),
+            'Reservation receipt'
+        );
     }
 
     /**

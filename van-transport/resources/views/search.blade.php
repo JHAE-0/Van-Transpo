@@ -130,6 +130,15 @@
             </span>
         </div>
 
+        @if ($activeReservationForDate)
+            <div class="mb-4">
+                @include('reservations.partials.date-limit-notice', [
+                    'reservation' => $activeReservationForDate,
+                    'dateLabel' => $selectedDateCarbon->format('M j, Y'),
+                ])
+            </div>
+        @endif
+
         @if ($results->isEmpty())
             <div class="rounded-xl border border-dashed border-slate-300 p-8 text-center bg-slate-50/50">
                 <div class="text-3xl mb-2">🚫</div>
@@ -177,18 +186,12 @@
                         </div>
 
                         <div>
-                            @if ($trip->is_available)
-                                <a
-                                    href="{{ route('trips.reserve', ['trip' => $trip->id, 'date' => $selectedDate]) }}"
-                                    class="w-full inline-flex justify-center items-center px-3.5 py-2 rounded-xl bg-amber-500 text-white font-semibold text-xs hover:bg-amber-600 transition shadow-2xs"
-                                >
-                                    Reserve Seat
-                                </a>
-                            @else
-                                <button disabled class="w-full inline-flex justify-center items-center px-3.5 py-2 rounded-xl bg-slate-100 text-slate-400 font-medium text-xs cursor-not-allowed">
-                                    Unavailable
-                                </button>
-                            @endif
+                            @include('reservations.partials.trip-action-button', [
+                                'trip' => $trip,
+                                'selectedDate' => $selectedDate,
+                                'activeReservationForDate' => $activeReservationForDate,
+                                'fullWidth' => true,
+                            ])
                         </div>
                     </div>
                 @endforeach
@@ -243,18 +246,11 @@
                                     @endif
                                 </td>
                                 <td class="py-4 px-4 text-right">
-                                    @if ($trip->is_available)
-                                        <a
-                                            href="{{ route('trips.reserve', ['trip' => $trip->id, 'date' => $selectedDate]) }}"
-                                            class="inline-flex items-center px-3.5 py-1.5 rounded-xl bg-amber-500 text-white font-semibold text-xs hover:bg-amber-600 active:bg-amber-700 transition shadow-2xs"
-                                        >
-                                            Reserve Seat
-                                        </a>
-                                    @else
-                                        <button disabled class="inline-flex items-center px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-400 font-medium text-xs cursor-not-allowed">
-                                            Unavailable
-                                        </button>
-                                    @endif
+                                    @include('reservations.partials.trip-action-button', [
+                                        'trip' => $trip,
+                                        'selectedDate' => $selectedDate,
+                                        'activeReservationForDate' => $activeReservationForDate,
+                                    ])
                                 </td>
                             </tr>
                         @endforeach

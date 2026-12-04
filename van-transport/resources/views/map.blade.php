@@ -4,6 +4,9 @@
 
 @section('content')
 <div class="space-y-6">
+    <!-- Active Reservation Notice for Selected Date (populated dynamically) -->
+    <div id="map-active-reservation-notice" class="hidden rounded-xl border border-amber-300 bg-amber-50/90 p-4 text-amber-950 shadow-2xs" role="status"></div>
+
     <!-- Side-by-Side Workspace: Controls & Stop Locator + Compact Interactive Map -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <!-- Left Container: Lopez Van Stops & Schedule Map Controls -->
@@ -120,11 +123,11 @@
                 </span>
             </button>
 
-            <!-- Floating Lock Button (shown while map is unlocked) -->
+            <!-- Floating Lock Button (shown while map is unlocked, clear of Leaflet zoom controls) -->
             <button
                 type="button"
                 id="map-lock-btn"
-                class="hidden absolute top-4 left-4 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-900 text-white text-xs font-semibold shadow-md cursor-pointer transition"
+                class="hidden absolute top-4 left-14 z-[400] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-900 text-white text-xs font-semibold shadow-md cursor-pointer transition"
             >
                 <span>🔒</span>
                 <span>Lock Map</span>
@@ -247,16 +250,29 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     let isMapFullscreen = false;
-    const fullscreenClasses = ['fixed', 'inset-0', 'z-[1000]', 'w-screen', 'h-screen', 'm-0', 'p-0', 'rounded-none', 'border-0'];
+    let autoExpandedByPopup = false;
+    let pendingPopupMinimizeTimer = null;
+    let activePopupMarker = null;
+    const mainElement = document.querySelector('main');
+    const fullscreenClasses = ['fixed', 'inset-0', 'z-[1000]', 'w-full', 'h-full', 'm-0', 'p-0', 'rounded-none', 'border-0'];
     const wrapperRestoreClasses = ['relative', 'lg:col-span-7', 'rounded-2xl', 'p-2', 'border', 'border-slate-200'];
     const mapHeightClasses = ['h-[340px]', 'sm:h-[380px]', 'lg:h-[430px]'];
     const mapElementRestoreClasses = ['rounded-xl'];
 
     function setMapFullscreen(enabled) {
+        if (pendingPopupMinimizeTimer) {
+            clearTimeout(pendingPopupMinimizeTimer);
+            pendingPopupMinimizeTimer = null;
+        }
+
         isMapFullscreen = enabled;
 
         if (enabled) {
             unlockMap();
+            if (mainElement) {
+                mainElement.classList.remove('z-10');
+                mainElement.classList.add('z-[1000]');
+            }
             mapWrapper.classList.remove(...wrapperRestoreClasses);
             mapWrapper.classList.add(...fullscreenClasses);
             mapElement.classList.remove(...mapHeightClasses, ...mapElementRestoreClasses);
@@ -266,6 +282,12 @@ document.addEventListener('DOMContentLoaded', function () {
             enlargeIcon.textContent = '⤡';
             enlargeBtn.setAttribute('aria-label', 'Minimize map');
         } else {
+            autoExpandedByPopup = false;
+            activePopupMarker = null;
+            if (mainElement) {
+                mainElement.classList.remove('z-[1000]');
+                mainElement.classList.add('z-10');
+            }
             mapWrapper.classList.remove(...fullscreenClasses);
             mapWrapper.classList.add(...wrapperRestoreClasses);
             mapElement.classList.remove('h-full');
@@ -277,12 +299,48 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         // Let the browser apply the new dimensions before Leaflet recalculates tiles.
-        window.setTimeout(() => map.invalidateSize(), 120);
+        window.setTimeout(() => {
+            map.invalidateSize();
+            if (enabled && activePopupMarker && activePopupMarker.isPopupOpen()) {
+                map.panTo(activePopupMarker.getLatLng(), { animate: true });
+                activePopupMarker.getPopup()?.update();
+            }
+        }, 120);
     }
 
     enlargeBtn.addEventListener('click', function (e) {
         e.stopPropagation();
+        if (!isMapFullscreen) {
+            autoExpandedByPopup = false;
+        }
         setMapFullscreen(!isMapFullscreen);
+    });
+
+    map.on('popupopen', function (e) {
+        if (pendingPopupMinimizeTimer) {
+            clearTimeout(pendingPopupMinimizeTimer);
+            pendingPopupMinimizeTimer = null;
+        }
+
+        activePopupMarker = e.popup?._source || null;
+
+        if (!isMapFullscreen) {
+            autoExpandedByPopup = true;
+            setMapFullscreen(true);
+        }
+    });
+
+    map.on('popupclose', function () {
+        if (!isMapFullscreen || !autoExpandedByPopup) {
+            return;
+        }
+
+        pendingPopupMinimizeTimer = window.setTimeout(() => {
+            pendingPopupMinimizeTimer = null;
+            if (isMapFullscreen && autoExpandedByPopup) {
+                setMapFullscreen(false);
+            }
+        }, 60);
     });
 
     document.addEventListener('keydown', function (e) {
@@ -300,6 +358,51 @@ document.addEventListener('DOMContentLoaded', function () {
 
     let markersLayer = L.layerGroup().addTo(map);
     let markersByStopId = {};
+    const activeReservationNotice = document.getElementById('map-active-reservation-notice');
+
+    function renderActiveReservationNotice(data) {
+        if (!activeReservationNotice) return;
+
+        const reservation = data.active_reservation;
+        if (!reservation) {
+            activeReservationNotice.classList.add('hidden');
+            activeReservationNotice.innerHTML = '';
+            return;
+        }
+
+        const seatBadge = reservation.seat_number
+            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-bold bg-white/80 border border-amber-200 text-amber-900">Seat ${escapeHtml(String(reservation.seat_number))}</span>`
+            : '';
+
+        activeReservationNotice.innerHTML = `
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-bold uppercase tracking-wider bg-amber-200/80 text-amber-900">
+                            1 Booking Per Date Limit
+                        </span>
+                        <span class="font-mono text-xs font-bold text-amber-900">
+                            Code: ${escapeHtml(reservation.code)}
+                        </span>
+                        ${seatBadge}
+                    </div>
+                    <p class="text-xs sm:text-sm font-bold text-amber-950">
+                        You already have an active reservation for ${escapeHtml(data.date)}.
+                    </p>
+                    <p class="text-xs text-amber-900/90 leading-relaxed">
+                        You cannot reserve another seat on any trip for this date unless you cancel your existing reservation first.
+                    </p>
+                </div>
+                <a
+                    href="${escapeHtml(reservation.my_reservations_url)}"
+                    class="shrink-0 inline-flex items-center justify-center px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 transition shadow-2xs"
+                >
+                    My Reservations &rarr;
+                </a>
+            </div>
+        `;
+        activeReservationNotice.classList.remove('hidden');
+    }
 
     function loadStopsForDate(date) {
         loadingOverlay.classList.remove('hidden');
@@ -307,6 +410,7 @@ document.addEventListener('DOMContentLoaded', function () {
         fetch(`{{ route('stops.json') }}?date=${date}`)
             .then(res => res.json())
             .then(data => {
+                renderActiveReservationNotice(data);
                 markersLayer.clearLayers();
                 markersByStopId = {};
 
@@ -349,7 +453,11 @@ document.addEventListener('DOMContentLoaded', function () {
                                         <span>💺 ${trip.seats_left} / ${trip.capacity} seats left</span>
                                     </div>
                                     <div class="mt-2 text-right">
-                                        ${trip.is_available ? `
+                                        ${trip.is_available && data.active_reservation ? `
+                                            <span class="inline-block px-2.5 py-1 bg-slate-200 text-slate-600 rounded text-xs font-medium cursor-not-allowed">
+                                                ${data.active_reservation.trip_id === trip.id ? 'Reserved by You' : '1 Booking / Date Limit'}
+                                            </span>
+                                        ` : trip.is_available ? `
                                             <a href="${trip.reserve_url}" class="inline-block px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-semibold transition">
                                                 Reserve Seat
                                             </a>

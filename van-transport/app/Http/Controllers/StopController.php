@@ -49,7 +49,7 @@ class StopController extends Controller
                     'capacity' => $trip->capacity,
                     'seats_left' => $seatsLeft,
                     'is_past_cutoff' => $isPastCutoff,
-                    'is_available' => $seatsLeft > 0 && !$isPastCutoff,
+                    'is_available' => $seatsLeft > 0 && ! $isPastCutoff,
                     'reserve_url' => url("/trips/{$trip->id}/reserve?date={$dateStr}"),
                 ];
             })->values();
@@ -66,9 +66,22 @@ class StopController extends Controller
             ];
         });
 
+        $activeReservation = $request->user()?->activeReservationForDate($dateStr);
+
         return response()->json([
             'date' => $dateStr,
             'weekday' => $selectedDate->format('l'),
+            'active_reservation' => $activeReservation ? [
+                'code' => $activeReservation->code,
+                'trip_id' => $activeReservation->trip_id,
+                'destination' => $activeReservation->trip?->destination,
+                'stop_name' => $activeReservation->trip?->stop?->name,
+                'formatted_time' => $activeReservation->trip
+                    ? Carbon::parse($activeReservation->trip->departure_time)->format('h:i A')
+                    : null,
+                'seat_number' => $activeReservation->seat_number,
+                'my_reservations_url' => route('reservations.my'),
+            ] : null,
             'stops' => $data,
         ]);
     }
@@ -102,9 +115,12 @@ class StopController extends Controller
         })->map(function ($trip) use ($dateStr, $selectedDate) {
             $trip->seats_left = $trip->seatsLeftForDate($dateStr);
             $trip->is_past_cutoff = $trip->isPastCutoff($selectedDate);
-            $trip->is_available = $trip->seats_left > 0 && !$trip->is_past_cutoff;
+            $trip->is_available = $trip->seats_left > 0 && ! $trip->is_past_cutoff;
+
             return $trip;
         });
+
+        $activeReservationForDate = $request->user()?->activeReservationForDate($dateStr);
 
         return view('stops.show', [
             'stop' => $stop,
@@ -114,6 +130,7 @@ class StopController extends Controller
             'maxDate' => $maxDate->toDateString(),
             'selectedDate' => $dateStr,
             'selectedDateCarbon' => $selectedDate,
+            'activeReservationForDate' => $activeReservationForDate,
         ]);
     }
 }

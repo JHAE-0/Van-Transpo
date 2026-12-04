@@ -3,14 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\TextBeeSmsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
-use Throwable;
 
 class RegistrationController extends Controller
 {
@@ -21,6 +20,8 @@ class RegistrationController extends Controller
     private const MAX_ATTEMPTS = 5;
 
     private const RESEND_COOLDOWN_SECONDS = 60;
+
+    public function __construct(private readonly TextBeeSmsService $smsService) {}
 
     public function showRegister(): View|RedirectResponse
     {
@@ -42,13 +43,22 @@ class RegistrationController extends Controller
         ]);
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:100'],
+            'first_name' => ['required', 'string', 'max:50'],
+            'middle_initial' => ['nullable', 'string', 'max:5', 'regex:/^[A-Za-z]+\.?$/'],
+            'last_name' => ['required', 'string', 'max:50'],
             'phone' => ['required', 'string', 'regex:/^09\d{9}$/', 'unique:users,phone'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ], [
+            'middle_initial.regex' => 'Middle initial must contain letters only (e.g. R).',
             'phone.regex' => 'Enter a valid Philippine mobile number (e.g. 09123456789).',
             'phone.unique' => 'An account with this mobile number already exists.',
         ]);
+
+        $fullName = User::formatFullName(
+            $validated['first_name'],
+            $validated['middle_initial'] ?? null,
+            $validated['last_name']
+        );
 
         $code = $this->generateCode();
         $smsSent = $this->sendVerificationCode($validated['phone'], $code);
@@ -56,7 +66,7 @@ class RegistrationController extends Controller
 
         if (! $smsSent && ! $this->allowsLocalSmsFallback()) {
             return back()
-                ->withInput($request->only('name', 'phone'))
+                ->withInput($request->only('first_name', 'middle_initial', 'last_name', 'phone'))
                 ->with('error', 'We could not send your verification code. Please try again.');
         }
 
@@ -68,7 +78,7 @@ class RegistrationController extends Controller
         }
 
         $request->session()->put(self::SESSION_KEY, [
-            'name' => trim($validated['name']),
+            'name' => $fullName,
             'phone' => $validated['phone'],
             'password' => Hash::make($validated['password']),
             'code' => $code,
@@ -227,50 +237,9 @@ class RegistrationController extends Controller
 
     private function sendVerificationCode(string $phone, string $code): bool
     {
-        $apiKey = config('services.textbee.key');
-
-        if (blank($apiKey)) {
-            Log::info('TextBee API key is not configured. Phone verification code generated.', [
-                'phone' => $phone,
-                'code' => $code,
-            ]);
-
-            return true;
-        }
-
         $message = 'Your PUP Lopez Van Transport verification code is '.$code.'. It expires in '.self::CODE_LIFETIME_MINUTES.' minutes.';
 
-        try {
-            $response = Http::withHeaders(['x-api-key' => $apiKey])
-                ->acceptJson()
-                ->asJson()
-                ->connectTimeout(3)
-                ->timeout(8)
-                ->post(rtrim((string) config('services.textbee.base_url'), '/').'/gateway/send-sms', array_filter([
-                    'recipients' => [$this->toInternationalPhone($phone)],
-                    'message' => $message,
-                    'deviceId' => config('services.textbee.device_id'),
-                ]));
-        } catch (Throwable $exception) {
-            Log::error('TextBee SMS request failed.', [
-                'phone' => $phone,
-                'message' => $exception->getMessage(),
-            ]);
-
-            return false;
-        }
-
-        if (! $response->successful() || data_get($response->json(), 'data.success') !== true) {
-            Log::error('TextBee rejected the SMS request.', [
-                'phone' => $phone,
-                'status' => $response->status(),
-                'body' => $response->json(),
-            ]);
-
-            return false;
-        }
-
-        return true;
+        return $this->smsService->send($phone, $message, 'Phone verification code');
     }
 
     private function generateCode(): string
@@ -291,11 +260,6 @@ class RegistrationController extends Controller
         return substr($phone, 0, 4).'***'.substr($phone, -4);
     }
 
-    private function toInternationalPhone(string $phone): string
-    {
-        return '+63'.substr($phone, 1);
-    }
-
     private function allowsLocalSmsFallback(): bool
     {
         return app()->environment(['local', 'testing']);
@@ -310,8 +274,14 @@ class RegistrationController extends Controller
     {
         $user = Auth::user();
 
-        return redirect()->intended(
-            $user->isAdmin() ? route('admin.dashboard') : route('reservations.my')
-        );
+        if ($user->isSuperAdmin()) {
+            return redirect()->intended(route('system.operators.index'));
+        }
+
+        if ($user->isOperator()) {
+            return redirect()->intended(route('operator.dashboard'));
+        }
+
+        return redirect()->intended(route('reservations.my'));
     }
 }

@@ -45,13 +45,13 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 1.35rem;
+    height: 1.2rem;
     background: linear-gradient(180deg, #0f172a 0%, #334155 55%, #475569 100%);
     border-bottom: 2px solid rgba(15, 23, 42, 0.4);
 }
 
 .van-windshield-label {
-    font-size: 0.55rem;
+    font-size: 0.6rem;
     font-weight: 800;
     letter-spacing: 0.3em;
     color: rgba(255, 255, 255, 0.6);
@@ -60,10 +60,10 @@
 
 .van-dashboard {
     position: absolute;
-    top: 1.35rem;
+    top: 1.2rem;
     left: 0;
     right: 0;
-    height: 2.65rem;
+    height: 2.25rem;
     background: linear-gradient(180deg, #1e293b 0%, #334155 70%, #475569 100%);
     border-bottom: 2px solid #0f172a;
     box-shadow: 0 6px 14px -6px rgba(15, 23, 42, 0.55);
@@ -71,16 +71,16 @@
 
 .van-dashboard-cluster {
     position: absolute;
-    top: 0.55rem;
-    left: 1.1rem;
+    top: 0.4rem;
+    left: 0.9rem;
     display: flex;
-    gap: 0.3rem;
+    gap: 0.25rem;
 }
 
 .van-dashboard-cluster span {
     display: block;
-    width: 0.55rem;
-    height: 0.55rem;
+    width: 0.5rem;
+    height: 0.5rem;
     border-radius: 999px;
     background: radial-gradient(circle at 35% 35%, #cbd5e1, #334155 70%);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
@@ -88,10 +88,10 @@
 
 .van-dashboard-console {
     position: absolute;
-    top: 0.45rem;
+    top: 0.36rem;
     left: 50%;
-    width: 2.6rem;
-    height: 1.15rem;
+    width: 2.1rem;
+    height: 0.95rem;
     transform: translateX(-50%);
     border-radius: 0.35rem;
     background: linear-gradient(180deg, #0f172a, #1e293b);
@@ -100,26 +100,26 @@
 
 .van-dashboard-vent {
     position: absolute;
-    top: 0.65rem;
-    width: 1.2rem;
-    height: 0.32rem;
+    top: 0.5rem;
+    width: 1rem;
+    height: 0.3rem;
     border-radius: 999px;
     background: #0f172a;
     box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.18);
 }
 
 .van-dashboard-vent-left {
-    right: 1.2rem;
+    right: 0.95rem;
 }
 
 .van-dashboard-vent-right {
-    right: 2.7rem;
+    right: 2.2rem;
 }
 
 .van-floor {
     position: absolute;
-    inset: 1.35rem 0.35rem 0.35rem;
-    border-radius: 1.5rem;
+    inset: 1.2rem 0.35rem 0.35rem;
+    border-radius: 1.65rem;
     background:
         repeating-linear-gradient(90deg, rgba(148, 163, 184, 0.07) 0 1px, transparent 1px 22px),
         repeating-linear-gradient(0deg, rgba(148, 163, 184, 0.06) 0 1px, transparent 1px 22px),
@@ -127,45 +127,12 @@
     pointer-events: none;
 }
 
-.van-aisle {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 50%;
-    width: 1.5rem;
-    transform: translateX(-50%);
-    border-radius: 999px;
-    background: linear-gradient(180deg, rgba(226, 232, 240, 0.9), rgba(203, 213, 225, 0.55));
-    border-left: 1px dashed rgba(100, 116, 139, 0.35);
-    border-right: 1px dashed rgba(100, 116, 139, 0.35);
-    pointer-events: none;
-}
-
-.van-bench {
-    position: relative;
-    padding: 0.55rem 0.5rem 0.75rem;
-    border-radius: 1rem;
-    background: linear-gradient(180deg, #e2e8f0 0%, #cbd5e1 100%);
-    box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.08), 0 5px 0 rgba(148, 163, 184, 0.35);
-}
-
-.van-bench::before {
-    content: '';
-    position: absolute;
-    top: 0.35rem;
-    left: 0.6rem;
-    right: 0.6rem;
-    height: 0.35rem;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.6);
-}
-
 .van-sliding-door {
     position: absolute;
-    top: 5rem;
-    right: 0.35rem;
-    bottom: 5.5rem;
-    width: 0.4rem;
+    top: 4.2rem;
+    right: 0.18rem;
+    bottom: 5rem;
+    width: 0.35rem;
     border-radius: 999px;
     background: linear-gradient(180deg, rgba(148, 163, 184, 0.55), rgba(148, 163, 184, 0.18));
     box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.4);
@@ -215,9 +182,9 @@
 
 .van-wheel-arch {
     position: absolute;
-    bottom: 5.5rem;
+    bottom: 5rem;
     width: 1.4rem;
-    height: 3.4rem;
+    height: 3rem;
     border-radius: 999px;
     background: #cbd5e1;
     box-shadow: inset 0 0 0 2px #94a3b8, inset 0 0 12px rgba(15, 23, 42, 0.16);
@@ -234,11 +201,11 @@
 
 .van-steering-wheel {
     position: absolute;
-    top: -2.35rem;
+    top: -2.05rem;
     left: 50%;
     z-index: 2;
-    width: 2rem;
-    height: 2rem;
+    width: 1.8rem;
+    height: 1.8rem;
     transform: translateX(-50%);
     color: #0f172a;
     filter: drop-shadow(0 1px 2px rgba(255, 255, 255, 0.28)) drop-shadow(0 2px 2px rgba(15, 23, 42, 0.35));
@@ -260,22 +227,22 @@
     align-items: center;
     justify-content: center;
     width: 2.75rem;
-    height: 3.25rem;
+    height: 3rem;
     border: 2px solid var(--van-seat-border);
-    border-radius: 0.8rem 0.8rem 0.55rem 0.55rem;
+    border-radius: 0.75rem 0.75rem 0.55rem 0.55rem;
     background: linear-gradient(180deg, var(--van-seat-bg) 0%, var(--van-seat-bg-deep) 100%);
-    box-shadow: 0 0.22rem 0 0 var(--van-seat-border), 0 0.65rem 1rem -0.45rem var(--van-seat-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    box-shadow: 0 0.18rem 0 0 var(--van-seat-border), 0 0.55rem 0.9rem -0.4rem var(--van-seat-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.9);
     cursor: pointer;
     transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease;
 }
 
 .van-seat-headrest {
     position: absolute;
-    top: -0.48rem;
+    top: -0.46rem;
     left: 50%;
     z-index: 1;
-    width: 1.55rem;
-    height: 0.55rem;
+    width: 1.5rem;
+    height: 0.52rem;
     transform: translateX(-50%);
     border: 2px solid var(--van-seat-border);
     border-radius: 0.45rem 0.45rem 0.2rem 0.2rem;
@@ -284,10 +251,10 @@
 
 .van-seat-backrest {
     position: absolute;
-    top: 0.3rem;
-    left: 0.3rem;
-    right: 0.3rem;
-    bottom: 0.8rem;
+    top: 0.28rem;
+    left: 0.28rem;
+    right: 0.28rem;
+    bottom: 0.74rem;
     border-radius: 0.55rem 0.55rem 0.35rem 0.35rem;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0) 70%);
     box-shadow: inset 0 -2px 0 rgba(15, 23, 42, 0.06);
@@ -307,10 +274,10 @@
 
 .van-seat-cushion {
     position: absolute;
-    left: 0.25rem;
-    right: 0.25rem;
+    left: 0.24rem;
+    right: 0.24rem;
     bottom: 0.2rem;
-    height: 0.5rem;
+    height: 0.48rem;
     border-radius: 0.35rem;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.8), rgba(15, 23, 42, 0.06));
 }
@@ -318,7 +285,7 @@
 .van-seat-number {
     position: relative;
     z-index: 2;
-    font-size: 0.72rem;
+    font-size: 0.74rem;
     font-weight: 800;
     line-height: 1;
     color: var(--van-seat-text);
@@ -334,8 +301,24 @@
 }
 
 .van-seat-driver .van-seat-number {
-    font-size: 0.55rem;
-    letter-spacing: 0.06em;
+    font-size: 0.56rem;
+    letter-spacing: 0.05em;
+}
+
+.van-seat-static {
+    cursor: default;
+}
+
+.van-seat-static.van-seat-occupied {
+    --van-seat-bg: #fee2e2;
+    --van-seat-bg-deep: #fecaca;
+    --van-seat-border: #fca5a5;
+    --van-seat-text: #991b1b;
+    --van-seat-shadow: rgba(239, 68, 68, 0.22);
+}
+
+.van-seat-static.van-seat-occupied .van-seat-number {
+    text-decoration: line-through;
 }
 
 @media (hover: hover) {
@@ -373,4 +356,27 @@
 .van-seat-input:focus-visible + .van-seat {
     outline: 3px solid rgba(245, 158, 11, 0.55);
     outline-offset: 3px;
+}
+
+@keyframes van-speed-across {
+    0% {
+        transform: translate3d(-10rem, 0, 0);
+    }
+    100% {
+        transform: translate3d(calc(100vw + 10rem), 0, 0);
+    }
+}
+
+.login-speed-van {
+    position: absolute;
+    left: 0;
+    will-change: transform;
+    animation: van-speed-across var(--van-duration, 6s) linear var(--van-delay, 0s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .login-speed-van {
+        animation: none;
+        transform: translate3d(15vw, 0, 0);
+    }
 }

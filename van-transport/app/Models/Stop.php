@@ -33,4 +33,9 @@ class Stop extends Model
     {
         return $this->hasMany(Trip::class, 'stop_id');
     }
+
+    public function operators(): HasMany
+    {
+        return $this->hasMany(User::class, 'terminal_id');
+    }
 }

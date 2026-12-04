@@ -86,20 +86,37 @@
             <p class="text-xs text-slate-500">
                 Cannot make this trip? Cancel to release your seat for another student.
             </p>
-            <form
-                action="{{ route('reservations.cancel') }}"
-                method="POST"
-                onsubmit="return confirm('Are you sure you want to cancel reservation {{ $reservation->code }}? This cannot be undone.');"
-            >
-                @csrf
-                <input type="hidden" name="code" value="{{ $reservation->code }}">
-                <button
-                    type="submit"
-                    class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 active:bg-rose-200 font-semibold text-xs transition border border-rose-200 cursor-pointer"
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <a
+                    href="{{ route('reservations.receipt', $reservation) }}"
+                    class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 font-semibold text-xs transition border border-amber-200"
                 >
-                    Cancel Reservation
-                </button>
-            </form>
+                    View Receipt
+                </a>
+                <form
+                    action="{{ route('reservations.cancel') }}"
+                    method="POST"
+                    onsubmit="return confirm('Are you sure you want to cancel reservation {{ $reservation->code }}? This cannot be undone.');"
+                >
+                    @csrf
+                    <input type="hidden" name="code" value="{{ $reservation->code }}">
+                    <button
+                        type="submit"
+                        class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 active:bg-rose-200 font-semibold text-xs transition border border-rose-200 cursor-pointer"
+                    >
+                        Cancel Reservation
+                    </button>
+                </form>
+            </div>
+        </div>
+    @else
+        <div class="pt-3 border-t border-slate-100 flex justify-end">
+            <a
+                href="{{ route('reservations.receipt', $reservation) }}"
+                class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 rounded-xl bg-slate-50 text-slate-700 hover:bg-slate-100 font-semibold text-xs transition border border-slate-200"
+            >
+                View Receipt
+            </a>
         </div>
     @endif
 </article>

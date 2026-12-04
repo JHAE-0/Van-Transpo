@@ -25,9 +25,14 @@ class AuthTest extends TestCase
         $this->get('/register')->assertStatus(200)->assertSee('Create Your Commuter Account');
     }
 
-    public function test_admin_login_page_is_accessible_to_guests(): void
+    public function test_operator_login_page_is_accessible_to_guests(): void
     {
-        $this->get('/admin/login')->assertStatus(200)->assertSee('Administrator Log In');
+        $this->get('/operator/login')->assertStatus(200)->assertSee('Terminal Operator Log In');
+    }
+
+    public function test_system_owner_login_page_is_accessible_to_guests(): void
+    {
+        $this->get('/system/login')->assertStatus(200)->assertSee('System Owner Log In');
     }
 
     public function test_student_can_login_with_phone(): void
@@ -62,29 +67,95 @@ class AuthTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_admin_can_login_with_email_on_admin_login_page(): void
+    public function test_operator_can_login_with_email_on_operator_login_page(): void
     {
-        $admin = User::factory()->admin()->create([
+        $operator = User::factory()->operator()->create([
             'password' => 'password123',
         ]);
 
-        $response = $this->post(route('admin.login.post'), [
-            'email' => $admin->email,
+        $response = $this->post(route('operator.login.post'), [
+            'email' => $operator->email,
             'password' => 'password123',
         ]);
 
-        $response->assertRedirect(route('admin.dashboard'));
-        $this->assertAuthenticatedAs($admin);
+        $response->assertRedirect(route('operator.dashboard'));
+        $this->assertAuthenticatedAs($operator);
     }
 
-    public function test_admin_email_cannot_be_used_on_student_login(): void
+    public function test_system_owner_can_login_with_email_on_system_login_page(): void
     {
-        $admin = User::factory()->admin()->create([
+        $owner = User::factory()->superAdmin()->create([
+            'password' => 'password123',
+        ]);
+
+        $response = $this->post(route('system.login.post'), [
+            'email' => $owner->email,
+            'password' => 'password123',
+        ]);
+
+        $response->assertRedirect(route('system.operators.index'));
+        $this->assertAuthenticatedAs($owner);
+    }
+
+    public function test_system_login_page_is_accessible_while_logged_in_as_operator(): void
+    {
+        $operator = User::factory()->operator()->create();
+
+        $this->actingAs($operator)->get(route('system.login'))
+            ->assertOk()
+            ->assertSee('System Owner Log In');
+    }
+
+    public function test_logged_in_operator_can_switch_to_system_owner(): void
+    {
+        $operator = User::factory()->operator()->create();
+        $owner = User::factory()->superAdmin()->create([
+            'password' => 'password123',
+        ]);
+
+        $response = $this->actingAs($operator)->post(route('system.login.post'), [
+            'email' => $owner->email,
+            'password' => 'password123',
+        ]);
+
+        $response->assertRedirect(route('system.operators.index'));
+        $this->assertAuthenticatedAs($owner);
+    }
+
+    public function test_operator_login_page_is_accessible_while_logged_in_as_student(): void
+    {
+        $student = User::factory()->create();
+
+        $this->actingAs($student)->get(route('operator.login'))
+            ->assertOk()
+            ->assertSee('Terminal Operator Log In');
+    }
+
+    public function test_deactivated_operator_cannot_log_in(): void
+    {
+        $operator = User::factory()->operator()->create([
+            'password' => 'password123',
+            'is_active' => false,
+        ]);
+
+        $response = $this->from(route('operator.login'))->post(route('operator.login.post'), [
+            'email' => $operator->email,
+            'password' => 'password123',
+        ]);
+
+        $response->assertRedirect(route('operator.login'));
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
+    }
+
+    public function test_operator_email_cannot_be_used_on_student_login(): void
+    {
+        $operator = User::factory()->operator()->create([
             'password' => 'password123',
         ]);
 
         $response = $this->from('/login')->post('/login', [
-            'identifier' => $admin->email,
+            'identifier' => $operator->email,
             'password' => 'password123',
         ]);
 
@@ -93,19 +164,36 @@ class AuthTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_student_phone_cannot_be_used_on_admin_login(): void
+    public function test_operator_phone_cannot_be_used_on_student_login(): void
+    {
+        $operator = User::factory()->operator()->create([
+            'phone' => '09178880011',
+            'password' => 'password123',
+        ]);
+
+        $response = $this->from('/login')->post('/login', [
+            'identifier' => $operator->phone,
+            'password' => 'password123',
+        ]);
+
+        $response->assertRedirect('/login');
+        $response->assertSessionHasErrors('identifier');
+        $this->assertGuest();
+    }
+
+    public function test_student_phone_cannot_be_used_on_operator_login(): void
     {
         User::factory()->create([
             'phone' => '09171234567',
             'password' => 'password123',
         ]);
 
-        $response = $this->from(route('admin.login'))->post(route('admin.login.post'), [
+        $response = $this->from(route('operator.login'))->post(route('operator.login.post'), [
             'email' => '09171234567',
             'password' => 'password123',
         ]);
 
-        $response->assertRedirect(route('admin.login'));
+        $response->assertRedirect(route('operator.login'));
         $response->assertSessionHasErrors('email');
         $this->assertGuest();
     }

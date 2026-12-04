@@ -103,5 +103,47 @@ class MyReservationsTest extends TestCase
         $response->assertSee('Seat '.$upcomingSeat);
         $response->assertSee('Cancelled');
         $response->assertSee('Past & Cancelled');
+        $response->assertSee('View Receipt');
+    }
+
+    public function test_student_can_open_receipt_from_my_reservations_and_cannot_view_another_students_receipt(): void
+    {
+        $student = User::factory()->create(['phone' => '09170004444']);
+        $other = User::factory()->create(['phone' => '09170005555']);
+        $trip = Trip::where('is_active', true)->firstOrFail();
+        $operator = User::factory()->operator()->create([
+            'terminal_id' => $trip->stop_id,
+            'name' => 'Stop Hotline Operator',
+            'phone' => '09176667788',
+        ]);
+
+        $futureDate = now()->setTimezone('Asia/Manila')->startOfDay()->addDays(2)->toDateString();
+        $reservation = Reservation::create([
+            'trip_id' => $trip->id,
+            'user_id' => $student->id,
+            'travel_date' => $futureDate,
+            'name' => $student->name,
+            'contact_number' => $student->phone,
+            'code' => 'RCPT01',
+            'status' => 'active',
+            'seat_number' => $this->availableSeatNumber($trip, $futureDate),
+        ]);
+
+        $this->actingAs($student)->get(route('reservations.my'))
+            ->assertOk()
+            ->assertSee(route('reservations.receipt', $reservation))
+            ->assertSee('View Receipt');
+
+        $this->actingAs($student)->get(route('reservations.receipt', $reservation))
+            ->assertOk()
+            ->assertSee('Reservation Receipt')
+            ->assertSee('RCPT01')
+            ->assertSee('Back to My Reservations')
+            ->assertSee('Terminal Operator Contact')
+            ->assertSee('Number')
+            ->assertSee('09176667788');
+
+        $this->actingAs($other)->get(route('reservations.receipt', $reservation))
+            ->assertNotFound();
     }
 }

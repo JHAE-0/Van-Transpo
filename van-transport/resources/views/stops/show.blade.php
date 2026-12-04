@@ -94,6 +94,15 @@
             </span>
         </div>
 
+        @if ($activeReservationForDate)
+            <div class="mb-4">
+                @include('reservations.partials.date-limit-notice', [
+                    'reservation' => $activeReservationForDate,
+                    'dateLabel' => $selectedDateCarbon->format('M j, Y'),
+                ])
+            </div>
+        @endif
+
         @if ($trips->isEmpty())
             <div class="rounded-xl border border-dashed border-slate-300 p-8 text-center bg-slate-50/50">
                 <div class="text-3xl mb-2">🗓️</div>
@@ -144,18 +153,12 @@
                         </div>
 
                         <div>
-                            @if ($trip->is_available)
-                                <a
-                                    href="{{ route('trips.reserve', ['trip' => $trip->id, 'date' => $selectedDate]) }}"
-                                    class="w-full inline-flex justify-center items-center px-3.5 py-2 rounded-xl bg-amber-500 text-white font-semibold text-xs hover:bg-amber-600 transition shadow-2xs"
-                                >
-                                    Reserve Seat
-                                </a>
-                            @else
-                                <button disabled class="w-full inline-flex justify-center items-center px-3.5 py-2 rounded-xl bg-slate-100 text-slate-400 font-medium text-xs cursor-not-allowed">
-                                    Unavailable
-                                </button>
-                            @endif
+                            @include('reservations.partials.trip-action-button', [
+                                'trip' => $trip,
+                                'selectedDate' => $selectedDate,
+                                'activeReservationForDate' => $activeReservationForDate,
+                                'fullWidth' => true,
+                            ])
                         </div>
                     </div>
                 @endforeach
@@ -211,18 +214,11 @@
                                     @endif
                                 </td>
                                 <td class="py-4 px-4 text-right">
-                                    @if ($trip->is_available)
-                                        <a
-                                            href="{{ route('trips.reserve', ['trip' => $trip->id, 'date' => $selectedDate]) }}"
-                                            class="inline-flex items-center px-3.5 py-1.5 rounded-xl bg-amber-500 text-white font-semibold text-xs hover:bg-amber-600 active:bg-amber-700 transition shadow-2xs"
-                                        >
-                                            Reserve Seat
-                                        </a>
-                                    @else
-                                        <button disabled class="inline-flex items-center px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-400 font-medium text-xs cursor-not-allowed">
-                                            Unavailable
-                                        </button>
-                                    @endif
+                                    @include('reservations.partials.trip-action-button', [
+                                        'trip' => $trip,
+                                        'selectedDate' => $selectedDate,
+                                        'activeReservationForDate' => $activeReservationForDate,
+                                    ])
                                 </td>
                             </tr>
                         @endforeach
@@ -293,13 +289,18 @@ document.addEventListener('DOMContentLoaded', function () {
         .catch(error => console.error('Unable to load nearby stops:', error));
 
     let isFullscreen = false;
-    const fullscreenClasses = ['fixed', 'inset-0', 'z-[1000]', 'w-screen', 'h-screen', 'm-0', 'p-0', 'rounded-none', 'border-0'];
+    const mainElement = document.querySelector('main');
+    const fullscreenClasses = ['fixed', 'inset-0', 'z-[1000]', 'w-full', 'h-full', 'm-0', 'p-0', 'rounded-none', 'border-0'];
     const wrapperRestoreClasses = ['relative', 'rounded-xl', 'border', 'border-slate-200', 'h-52', 'lg:h-full', 'min-h-[200px]'];
 
     function setFullscreen(enabled) {
         isFullscreen = enabled;
 
         if (enabled) {
+            if (mainElement) {
+                mainElement.classList.remove('z-10');
+                mainElement.classList.add('z-[1000]');
+            }
             wrapper.classList.remove(...wrapperRestoreClasses);
             wrapper.classList.add(...fullscreenClasses);
             stopMap.scrollWheelZoom.enable();
@@ -308,6 +309,10 @@ document.addEventListener('DOMContentLoaded', function () {
             enlargeIcon.textContent = '⤡';
             enlargeBtn.setAttribute('aria-label', 'Minimize map');
         } else {
+            if (mainElement) {
+                mainElement.classList.remove('z-[1000]');
+                mainElement.classList.add('z-10');
+            }
             wrapper.classList.remove(...fullscreenClasses);
             wrapper.classList.add(...wrapperRestoreClasses);
             stopMap.scrollWheelZoom.disable();

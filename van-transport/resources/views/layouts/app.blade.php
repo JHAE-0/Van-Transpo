@@ -14,14 +14,14 @@
     <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-50 shadow-xs">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between h-16">
-                <div class="flex items-center">
-                    <a href="{{ route('home') }}" class="flex items-center space-x-3 text-slate-900 group">
-                        <div class="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center text-white font-bold text-lg shadow-sm group-hover:bg-amber-600 transition">
+                <div class="flex items-center min-w-0">
+                    <a href="{{ route('home') }}" class="flex items-center space-x-2.5 sm:space-x-3 text-slate-900 group min-w-0">
+                        <div class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-amber-500 flex items-center justify-center text-white font-bold text-base sm:text-lg shadow-sm group-hover:bg-amber-600 transition">
                             🚐
                         </div>
-                        <div>
-                            <span class="font-bold text-base sm:text-lg leading-tight block text-slate-900">PUP Lopez Van Transport</span>
-                            <span class="text-xs text-slate-500 font-medium block">Commuter Map &amp; Reservation System</span>
+                        <div class="min-w-0">
+                            <span class="font-bold text-sm sm:text-lg leading-tight block text-slate-900 truncate">PUP Lopez Van Transport</span>
+                            <span class="text-[11px] sm:text-xs text-slate-500 font-medium block truncate">Commuter Map &amp; Reservation System</span>
                         </div>
                     </a>
                 </div>
@@ -38,26 +38,24 @@
                     </a>
 
                     @auth
-                        @if (! auth()->user()->isAdmin())
+                        @if (auth()->user()->isStudent())
                             <a href="{{ route('reservations.my') }}" class="text-sm font-medium {{ request()->routeIs('reservations.*') ? 'text-amber-600 font-semibold' : 'text-slate-600 hover:text-slate-900' }} transition">
                                 My Reservations
                             </a>
                         @endif
 
-                        @if (auth()->user()->isAdmin())
-                            <a href="{{ route('admin.dashboard') }}" class="text-sm font-medium {{ request()->routeIs('admin.*') ? 'text-amber-600 font-semibold' : 'text-slate-600 hover:text-slate-900' }} transition">
-                                Admin Dashboard
+                        @if (auth()->user()->isOperator())
+                            <a href="{{ route('operator.dashboard') }}" class="text-sm font-medium {{ request()->routeIs('operator.*') ? 'text-amber-600 font-semibold' : 'text-slate-600 hover:text-slate-900' }} transition">
+                                Operator Dashboard
+                            </a>
+                        @elseif (auth()->user()->isSuperAdmin())
+                            <a href="{{ route('system.operators.index') }}" class="text-sm font-medium {{ request()->routeIs('system.*') ? 'text-amber-600 font-semibold' : 'text-slate-600 hover:text-slate-900' }} transition">
+                                System Console
                             </a>
                         @endif
 
-                        <div class="flex items-center space-x-3 pl-4 border-l border-slate-200">
-                            <span class="text-xs font-semibold text-slate-600 max-w-[10rem] truncate">{{ auth()->user()->name }}</span>
-                            <form action="{{ route('logout') }}" method="POST">
-                                @csrf
-                                <button type="submit" class="text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
-                                    Log Out
-                                </button>
-                            </form>
+                        <div class="pl-4 border-l border-slate-200">
+                            @include('layouts.partials.user-menu')
                         </div>
                     @else
                         <a href="{{ route('login') }}" class="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-semibold hover:bg-amber-600 transition shadow-xs">
@@ -66,61 +64,55 @@
                     @endauth
                 </nav>
 
-                <!-- Mobile menu button -->
-                <div class="flex items-center md:hidden">
-                    <button type="button" onclick="document.getElementById('mobile-menu').classList.toggle('hidden')" aria-label="Toggle navigation menu" class="p-2 rounded-md text-slate-500 hover:text-slate-700 hover:bg-slate-100 focus:outline-hidden">
-                        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
-                        </svg>
-                    </button>
+                <!-- Mobile auth action -->
+                <div class="flex items-center gap-2 md:hidden shrink-0">
+                    @auth
+                        @include('layouts.partials.user-menu')
+                    @else
+                        <a href="{{ route('login') }}" class="inline-flex items-center px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-semibold hover:bg-amber-600 transition shadow-xs">
+                            Log In
+                        </a>
+                    @endauth
                 </div>
             </div>
         </div>
 
-        <!-- Mobile menu -->
-        <div id="mobile-menu" class="hidden md:hidden border-t border-slate-200 bg-white px-4 pt-2 pb-4 space-y-1">
-            <a href="{{ route('home') }}" class="block px-3 py-2 rounded-lg text-sm font-medium {{ request()->routeIs('home') ? 'bg-amber-50 text-amber-700 font-semibold' : 'text-slate-700 hover:bg-slate-50' }}">
-                Home
-            </a>
-            <a href="{{ route('map') }}" class="block px-3 py-2 rounded-lg text-sm font-medium {{ request()->routeIs('map') || request()->routeIs('stops.*') ? 'bg-amber-50 text-amber-700 font-semibold' : 'text-slate-700 hover:bg-slate-50' }}">
-                Map &amp; Stops
-            </a>
-            <a href="{{ route('search') }}" class="block px-3 py-2 rounded-lg text-sm font-medium {{ request()->routeIs('search') ? 'bg-amber-50 text-amber-700 font-semibold' : 'text-slate-700 hover:bg-slate-50' }}">
-                Search Trips
-            </a>
-
-            @auth
-                @if (! auth()->user()->isAdmin())
-                    <a href="{{ route('reservations.my') }}" class="block px-3 py-2 rounded-lg text-sm font-medium {{ request()->routeIs('reservations.*') ? 'bg-amber-50 text-amber-700 font-semibold' : 'text-slate-700 hover:bg-slate-50' }}">
-                        My Reservations
-                    </a>
-                @endif
-
-                @if (auth()->user()->isAdmin())
-                    <a href="{{ route('admin.dashboard') }}" class="block px-3 py-2 rounded-lg text-sm font-medium {{ request()->routeIs('admin.*') ? 'bg-amber-50 text-amber-700 font-semibold' : 'text-slate-700 hover:bg-slate-50' }}">
-                        Admin Dashboard
-                    </a>
-                @endif
-
-                <div class="pt-2 mt-2 border-t border-slate-200 flex items-center justify-between px-3">
-                    <span class="text-xs font-semibold text-slate-600">{{ auth()->user()->name }}</span>
-                    <form action="{{ route('logout') }}" method="POST">
-                        @csrf
-                        <button type="submit" class="text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
-                            Log Out
-                        </button>
-                    </form>
-                </div>
-            @else
-                <a href="{{ route('login') }}" class="block px-3 py-2 rounded-lg text-sm font-semibold bg-amber-500 text-white text-center hover:bg-amber-600">
-                    Log In
+        <!-- Mobile navigation bar -->
+        <nav aria-label="Mobile navigation" class="md:hidden border-t border-slate-100 bg-slate-50/80">
+            <div class="max-w-7xl mx-auto px-2 py-1.5 flex items-center justify-around gap-1 overflow-x-auto">
+                <a href="{{ route('home') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('home') ? 'bg-amber-100/80 text-amber-700 font-semibold' : 'font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100' }}">
+                    Home
                 </a>
-            @endauth
-        </div>
+                <a href="{{ route('map') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('map') || request()->routeIs('stops.*') ? 'bg-amber-100/80 text-amber-700 font-semibold' : 'font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100' }}">
+                    Map &amp; Stops
+                </a>
+                <a href="{{ route('search') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('search') ? 'bg-amber-100/80 text-amber-700 font-semibold' : 'font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100' }}">
+                    Search Trips
+                </a>
+
+                @auth
+                    @if (auth()->user()->isStudent())
+                        <a href="{{ route('reservations.my') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('reservations.*') ? 'bg-amber-100/80 text-amber-700 font-semibold' : 'font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100' }}">
+                            My Reservations
+                        </a>
+                    @endif
+
+                    @if (auth()->user()->isOperator())
+                        <a href="{{ route('operator.dashboard') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('operator.*') ? 'bg-amber-100/80 text-amber-700 font-semibold' : 'font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100' }}">
+                            Operator Dashboard
+                        </a>
+                    @elseif (auth()->user()->isSuperAdmin())
+                        <a href="{{ route('system.operators.index') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('system.*') ? 'bg-amber-100/80 text-amber-700 font-semibold' : 'font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100' }}">
+                            System Console
+                        </a>
+                    @endif
+                @endauth
+            </div>
+        </nav>
     </header>
 
     <!-- Flash Notifications -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <main class="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
         @if (session('success'))
             <div class="no-print mb-6 rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-emerald-800 flex items-start space-x-3 shadow-xs">
                 <svg class="h-5 w-5 text-emerald-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -154,7 +146,7 @@
     </main>
 
     <!-- Footer -->
-    <footer class="no-print bg-white border-t border-slate-200 mt-auto">
+    <footer class="no-print relative z-10 bg-white border-t border-slate-200 mt-auto">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
             <div class="flex flex-col md:flex-row items-center justify-between text-xs text-slate-500 space-y-3 md:space-y-0">
                 <div>
@@ -168,6 +160,52 @@
             </div>
         </div>
     </footer>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const menus = document.querySelectorAll('[data-user-menu]');
+        if (!menus.length) return;
+
+        function closeAll(exceptMenu = null) {
+            menus.forEach(menu => {
+                if (menu === exceptMenu) return;
+                const toggle = menu.querySelector('[data-user-menu-toggle]');
+                const panel = menu.querySelector('[data-user-menu-panel]');
+                const chevron = menu.querySelector('[data-user-menu-chevron]');
+                panel?.classList.add('hidden');
+                toggle?.setAttribute('aria-expanded', 'false');
+                chevron?.classList.remove('rotate-180');
+            });
+        }
+
+        menus.forEach(menu => {
+            const toggle = menu.querySelector('[data-user-menu-toggle]');
+            const panel = menu.querySelector('[data-user-menu-panel]');
+            const chevron = menu.querySelector('[data-user-menu-chevron]');
+
+            toggle?.addEventListener('click', function (e) {
+                e.stopPropagation();
+                const isOpen = !panel.classList.contains('hidden');
+                closeAll(menu);
+                panel.classList.toggle('hidden', isOpen);
+                toggle.setAttribute('aria-expanded', String(!isOpen));
+                chevron?.classList.toggle('rotate-180', !isOpen);
+            });
+        });
+
+        document.addEventListener('click', function (e) {
+            if (!e.target.closest('[data-user-menu]')) {
+                closeAll();
+            }
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                closeAll();
+            }
+        });
+    });
+    </script>
 
     @stack('scripts')
 </body>

@@ -21,7 +21,7 @@
                 Return to Lopez Van Map
             </a>
             @auth
-                @if (! auth()->user()->isAdmin())
+                @if (auth()->user()->isStudent())
                     <a
                         href="{{ route('reservations.my') }}"
                         class="w-full inline-flex justify-center items-center px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-xs hover:bg-slate-50 transition"

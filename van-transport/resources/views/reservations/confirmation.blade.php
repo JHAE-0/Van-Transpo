@@ -1,18 +1,49 @@
 @extends('layouts.app')
 
-@section('title', 'Reservation Confirmed - PUP Lopez Van Transport')
+@php
+    $isReceiptView = $isReceiptView ?? false;
+    $status = $reservation['status'] ?? 'active';
+    $isExpired = (bool) ($reservation['is_expired'] ?? false);
+    $operatorContacts = $reservation['operator_contacts'] ?? [];
+@endphp
+
+@section('title', ($isReceiptView ? 'Reservation Receipt' : 'Reservation Confirmed') . ' - PUP Lopez Van Transport')
 
 @section('content')
 <div class="max-w-xl mx-auto space-y-6">
-    <!-- Success Banner -->
+    <!-- Receipt / Confirmation Card -->
     <div class="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-xs text-center">
-        <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4 shadow-2xs">
-            ✓
-        </div>
-        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 mb-2">
-            Seat Confirmed
-        </span>
-        <h1 class="text-2xl font-black text-slate-900">Reservation Successful!</h1>
+        @if (! $isReceiptView)
+            <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4 shadow-2xs">
+                ✓
+            </div>
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 mb-2">
+                Seat Confirmed
+            </span>
+            <h1 class="text-2xl font-black text-slate-900">Reservation Successful!</h1>
+        @else
+            <div class="w-14 h-14 bg-amber-100 text-amber-700 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-4 shadow-2xs">
+                🎫
+            </div>
+            @if ($status === 'cancelled')
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 mb-2">
+                    Cancelled
+                </span>
+            @elseif ($status === 'no_show')
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 mb-2">
+                    Marked No-Show
+                </span>
+            @elseif ($isExpired)
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-700 mb-2">
+                    Expired (Departed)
+                </span>
+            @else
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 mb-2">
+                    Active Reservation
+                </span>
+            @endif
+            <h1 class="text-2xl font-black text-slate-900">Reservation Receipt</h1>
+        @endif
         <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
             Please screenshot, print, or save your reference code below. Present this code and your mobile number upon boarding.
         </p>
@@ -41,6 +72,30 @@
                     <span>Print / Save Ticket</span>
                 </button>
             </div>
+        </div>
+
+        <!-- Terminal Operator Contact Numbers -->
+        <div class="mb-6 rounded-xl border border-slate-200 bg-slate-50/80 p-4 text-left">
+            <div class="mb-2.5">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    Terminal Operator Contact {{ count($operatorContacts) === 1 ? 'Number' : 'Numbers' }}
+                </span>
+            </div>
+
+            @if (empty($operatorContacts))
+                <p class="text-xs text-slate-500">
+                    No terminal operator contact number is listed yet for this boarding stop.
+                </p>
+            @else
+                <ul class="space-y-2">
+                    @foreach ($operatorContacts as $operator)
+                        <li class="flex items-center justify-between gap-3 rounded-lg bg-white px-3.5 py-2.5 border border-slate-200/80">
+                            <span class="text-xs font-semibold text-slate-700">Number</span>
+                            <span class="font-mono text-base sm:text-lg font-extrabold tracking-wide text-slate-900 shrink-0">{{ $operator['phone'] }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
         </div>
 
         <!-- Ticket Details -->
@@ -93,16 +148,16 @@
 
         <div class="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3 no-print">
             <a
-                href="{{ route('map') }}"
+                href="{{ route('reservations.my') }}"
                 class="w-full sm:w-auto inline-flex justify-center items-center px-4 py-2 rounded-xl bg-amber-500 text-white font-semibold text-xs hover:bg-amber-600 transition shadow-xs"
             >
-                Back to Map &amp; Schedules
+                &larr; Back to My Reservations
             </a>
             <a
-                href="{{ route('reservations.my') }}"
+                href="{{ route('map') }}"
                 class="w-full sm:w-auto inline-flex justify-center items-center px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-xs hover:bg-slate-50 transition shadow-2xs"
             >
-                My Reservations
+                Back to Map &amp; Schedules
             </a>
         </div>
     </div>
