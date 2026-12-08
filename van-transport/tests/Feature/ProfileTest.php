@@ -162,6 +162,31 @@ class ProfileTest extends TestCase
             ->assertSessionHasErrors('phone');
     }
 
+    public function test_student_can_change_phone_to_a_number_used_by_an_operator(): void
+    {
+        $student = User::factory()->create([
+            'name' => 'Cross Role Student',
+            'phone' => '09171110010',
+        ]);
+        $operator = User::factory()->operator()->create([
+            'phone' => '09171110011',
+        ]);
+
+        $this->actingAs($student)->post(route('profile.update.request'), [
+            'name' => 'Cross Role Student',
+            'phone' => $operator->phone,
+        ])->assertRedirect(route('profile.verify'));
+
+        $code = (string) session('profile_update_verification.code');
+
+        $this->actingAs($student)->post(route('profile.verify.post'), [
+            'code' => $code,
+        ])->assertRedirect(route('profile.edit'));
+
+        $this->assertSame($operator->phone, $student->fresh()->phone);
+        $this->assertSame($operator->phone, $operator->fresh()->phone);
+    }
+
     public function test_profile_verification_code_can_be_resent_after_cooldown(): void
     {
         $student = User::factory()->create([

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ActivityLog extends Model
 {
@@ -12,11 +13,7 @@ class ActivityLog extends Model
 
     protected $fillable = [
         'actor_id',
-        'actor_name',
-        'actor_email',
-        'actor_role',
         'terminal_id',
-        'terminal_name',
         'action',
         'description',
         'method',
@@ -32,5 +29,15 @@ class ActivityLog extends Model
             'terminal_id' => 'integer',
             'created_at' => 'datetime',
         ];
+    }
+
+    public function actor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'actor_id');
+    }
+
+    public function terminal(): BelongsTo
+    {
+        return $this->belongsTo(Stop::class, 'terminal_id');
     }
 }

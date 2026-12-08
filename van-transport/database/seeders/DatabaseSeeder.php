@@ -2,6 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Models\DayOfWeek;
+use App\Models\Destination;
+use App\Models\Role;
 use App\Models\Stop;
 use App\Models\Trip;
 use App\Models\User;
@@ -16,6 +19,14 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // 0. Ensure lookup tables are populated
+        $studentRoleId = Role::idFor(Role::STUDENT);
+        $operatorRoleId = Role::idFor(Role::OPERATOR);
+        $superAdminRoleId = Role::idFor(Role::SUPER_ADMIN);
+        DayOfWeek::ensureSeeded();
+
+        unset($studentRoleId);
+
         // 1. System owner (super admin) account from .env
         $superAdminEmail = env('SUPER_ADMIN_EMAIL');
         $superAdminPassword = env('SUPER_ADMIN_PASSWORD');
@@ -27,10 +38,11 @@ class DatabaseSeeder extends Seeder
         User::updateOrCreate(
             ['email' => strtolower($superAdminEmail)],
             [
-                'name' => 'System Owner',
+                'role_id' => $superAdminRoleId,
+                'first_name' => 'System',
+                'middle_initial' => null,
+                'last_name' => 'Owner',
                 'password' => Hash::make($superAdminPassword),
-                'role' => 'super_admin',
-                'terminal_id' => null,
                 'is_active' => true,
                 'updated_at' => now(),
                 'created_at' => now(),
@@ -73,19 +85,22 @@ class DatabaseSeeder extends Seeder
 
         if (! empty($sampleOperatorPassword)) {
             foreach (array_values($seededStops) as $index => $stop) {
-                User::updateOrCreate(
+                $operator = User::updateOrCreate(
                     ['email' => sprintf('operator%d@example.com', $index + 1)],
                     [
-                        'name' => '[Sample] Operator - '.$stop->name,
-                        'phone' => '09*********',
+                        'role_id' => $operatorRoleId,
+                        'first_name' => '[Sample] Operator',
+                        'middle_initial' => null,
+                        'last_name' => $stop->name,
+                        'phone' => null,
                         'password' => Hash::make($sampleOperatorPassword),
-                        'role' => 'operator',
-                        'terminal_id' => $stop->id,
                         'is_active' => true,
                         'updated_at' => now(),
                         'created_at' => now(),
                     ]
                 );
+
+                $operator->assignTerminal($stop->id);
             }
         } else {
             $this->command?->warn('SAMPLE_OPERATOR_PASSWORD is not set; sample operator accounts were skipped.');
@@ -172,22 +187,24 @@ class DatabaseSeeder extends Seeder
 
         foreach ($tripsData as $tripItem) {
             $stop = $seededStops[$tripItem['stop_name']];
+            $destinationId = Destination::resolveId($tripItem['destination']);
 
-            Trip::updateOrCreate(
+            $trip = Trip::updateOrCreate(
                 [
                     'stop_id' => $stop->id,
-                    'destination' => $tripItem['destination'],
+                    'destination_id' => $destinationId,
                     'departure_time' => $tripItem['departure_time'],
                 ],
                 [
                     'fare' => $tripItem['fare'],
                     'capacity' => $tripItem['capacity'],
-                    'days_of_week' => $tripItem['days_of_week'],
                     'is_active' => $tripItem['is_active'],
                     'updated_at' => now(),
                     'created_at' => now(),
                 ]
             );
+
+            $trip->syncOperatingDays($tripItem['days_of_week']);
         }
     }
 }

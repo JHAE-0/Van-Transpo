@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Reservation;
 use App\Models\Trip;
+use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -29,9 +30,8 @@ class SeatsLeftCalculationTest extends TestCase
         // Create 1 active reservation
         $res1 = Reservation::create([
             'trip_id' => $trip->id,
+            'user_id' => User::factory()->create()->id,
             'travel_date' => $dateStr,
-            'name' => 'Active Commuter 1',
-            'contact_number' => '09171110001',
             'code' => 'SEAT01',
             'status' => 'active',
             'seat_number' => $this->availableSeatNumber($trip, $dateStr),
@@ -42,9 +42,8 @@ class SeatsLeftCalculationTest extends TestCase
         // Create 1 cancelled reservation - should NOT reduce seats left
         $res2 = Reservation::create([
             'trip_id' => $trip->id,
+            'user_id' => User::factory()->create()->id,
             'travel_date' => $dateStr,
-            'name' => 'Cancelled Commuter',
-            'contact_number' => '09171110002',
             'code' => 'SEAT02',
             'status' => 'cancelled',
             'seat_number' => 2,
@@ -55,9 +54,8 @@ class SeatsLeftCalculationTest extends TestCase
         // Create 1 no-show reservation - should NOT reduce seats left
         $res3 = Reservation::create([
             'trip_id' => $trip->id,
+            'user_id' => User::factory()->create()->id,
             'travel_date' => $dateStr,
-            'name' => 'No Show Commuter',
-            'contact_number' => '09171110003',
             'code' => 'SEAT03',
             'status' => 'no_show',
             'seat_number' => 3,
@@ -83,9 +81,8 @@ class SeatsLeftCalculationTest extends TestCase
         // Booking on Date 1 does not affect Date 2
         Reservation::create([
             'trip_id' => $trip->id,
+            'user_id' => User::factory()->create()->id,
             'travel_date' => $date1Str,
-            'name' => 'Date 1 Commuter',
-            'contact_number' => '09179998877',
             'code' => 'DATE01',
             'status' => 'active',
             'seat_number' => $this->availableSeatNumber($trip, $date1Str),

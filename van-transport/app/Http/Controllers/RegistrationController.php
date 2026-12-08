@@ -2,26 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Role;
 use App\Models\User;
-use App\Services\TextBeeSmsService;
+use App\Services\PhoneVerificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class RegistrationController extends Controller
 {
     private const SESSION_KEY = 'phone_verification';
 
-    private const CODE_LIFETIME_MINUTES = 10;
-
-    private const MAX_ATTEMPTS = 5;
-
-    private const RESEND_COOLDOWN_SECONDS = 60;
-
-    public function __construct(private readonly TextBeeSmsService $smsService) {}
+    public function __construct(private readonly PhoneVerificationService $phoneVerification) {}
 
     public function showRegister(): View|RedirectResponse
     {
@@ -46,55 +41,52 @@ class RegistrationController extends Controller
             'first_name' => ['required', 'string', 'max:50'],
             'middle_initial' => ['nullable', 'string', 'max:5', 'regex:/^[A-Za-z]+\.?$/'],
             'last_name' => ['required', 'string', 'max:50'],
-            'phone' => ['required', 'string', 'regex:/^09\d{9}$/', 'unique:users,phone'],
+            'phone' => [
+                'required',
+                'string',
+                'regex:/^09\d{9}$/',
+                Rule::unique('users', 'phone')->where(
+                    fn ($query) => $query->where('role_id', Role::idFor(Role::STUDENT))
+                ),
+            ],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ], [
             'middle_initial.regex' => 'Middle initial must contain letters only (e.g. R).',
             'phone.regex' => 'Enter a valid Philippine mobile number (e.g. 09123456789).',
-            'phone.unique' => 'An account with this mobile number already exists.',
+            'phone.unique' => 'A student account with this mobile number already exists.',
         ]);
 
-        $fullName = User::formatFullName(
-            $validated['first_name'],
-            $validated['middle_initial'] ?? null,
-            $validated['last_name']
+        $middleInitial = filled($validated['middle_initial'] ?? null)
+            ? rtrim(strtoupper(trim((string) $validated['middle_initial'])), '.')
+            : null;
+        $firstName = trim((string) preg_replace('/\s+/', ' ', $validated['first_name']));
+        $lastName = trim((string) preg_replace('/\s+/', ' ', $validated['last_name']));
+        $fullName = User::formatFullName($firstName, $middleInitial, $lastName);
+
+        $result = $this->phoneVerification->begin(
+            request: $request,
+            sessionKey: self::SESSION_KEY,
+            payload: [
+                'first_name' => $firstName,
+                'middle_initial' => $middleInitial,
+                'last_name' => $lastName,
+                'name' => $fullName,
+                'password' => Hash::make($validated['password']),
+            ],
+            phone: $validated['phone'],
+            smsContext: 'Phone verification code',
         );
 
-        $code = $this->generateCode();
-        $smsSent = $this->sendVerificationCode($validated['phone'], $code);
-        $isLocal = $this->allowsLocalSmsFallback();
-        $smsConfigured = filled(config('services.textbee.key'));
-
-        if ((! $smsSent || ! $smsConfigured) && ! $isLocal) {
+        if (! $result['sent']) {
             return back()
                 ->withInput($request->only('first_name', 'middle_initial', 'last_name', 'phone'))
                 ->with('error', 'We could not send your verification code. Please try again.');
         }
 
-        $usedFallback = $isLocal && (! $smsSent || ! $smsConfigured);
-
-        if ($usedFallback && ! $smsSent) {
-            Log::warning('TextBee SMS failed; using local verification code fallback.', [
-                'phone' => $validated['phone'],
-                'code' => $code,
-            ]);
-        }
-
-        $request->session()->put(self::SESSION_KEY, [
-            'name' => $fullName,
-            'phone' => $validated['phone'],
-            'password' => Hash::make($validated['password']),
-            'code' => $code,
-            'expires_at' => now()->addMinutes(self::CODE_LIFETIME_MINUTES)->timestamp,
-            'attempts' => 0,
-            'last_sent_at' => now()->timestamp,
-            'fallback' => $usedFallback,
-        ]);
-
         return redirect()->route('register.verify')
-            ->with('status', $usedFallback
+            ->with('status', $result['usedFallback']
                 ? 'TextBee could not send an SMS, so a demo verification code is shown below.'
-                : 'We sent a 6-digit verification code to '.$this->maskPhone($validated['phone']).'.');
+                : 'We sent a 6-digit verification code to '.$result['maskedPhone'].'.');
     }
 
     public function showVerification(Request $request): View|RedirectResponse
@@ -103,26 +95,16 @@ class RegistrationController extends Controller
             return $this->redirectAuthenticatedUser();
         }
 
-        $pending = $request->session()->get(self::SESSION_KEY);
-
-        if (! is_array($pending)) {
-            return redirect()->route('register')
-                ->with('error', 'Please register first to receive a verification code.');
+        $state = $this->phoneVerification->currentPending($request, self::SESSION_KEY);
+        if ($state['pending'] === null) {
+            return redirect()->route('register')->with('error', $state['error']);
         }
 
-        if ($this->isExpired($pending)) {
-            $request->session()->forget(self::SESSION_KEY);
-
-            return redirect()->route('register')
-                ->with('error', 'Your verification code expired. Please register again.');
-        }
-
-        $showDemoCode = $this->allowsLocalSmsFallback()
-            && ((bool) ($pending['fallback'] ?? false) || $this->shouldExposeDemoCode());
+        $pending = $state['pending'];
 
         return view('auth.verify-phone', [
-            'phone' => $this->maskPhone($pending['phone']),
-            'demoCode' => $showDemoCode ? $pending['code'] : null,
+            'phone' => $this->phoneVerification->maskPhone((string) $pending['phone']),
+            'demoCode' => $this->phoneVerification->shouldShowDemoCode($pending) ? $pending['code'] : null,
         ]);
     }
 
@@ -138,46 +120,40 @@ class RegistrationController extends Controller
             'code.digits' => 'Enter the 6-digit code from your SMS.',
         ]);
 
-        $pending = $request->session()->get(self::SESSION_KEY);
+        $check = $this->phoneVerification->verifyCode($request, self::SESSION_KEY, (string) $validated['code']);
 
-        if (! is_array($pending)) {
-            return redirect()->route('register')
-                ->with('error', 'Please register first to receive a verification code.');
+        if ($check['status'] === 'expired' || $check['status'] === 'too_many_attempts') {
+            return redirect()->route('register')->with('error', $check['message']);
         }
 
-        if ($this->isExpired($pending)) {
+        if ($check['status'] === 'invalid') {
+            return back()->with('error', $check['message']);
+        }
+
+        $pending = $check['pending'];
+
+        if (User::where('phone', $pending['phone'])->where('role_id', Role::idFor(Role::STUDENT))->exists()) {
             $request->session()->forget(self::SESSION_KEY);
 
             return redirect()->route('register')
-                ->with('error', 'Your verification code expired. Please register again.');
+                ->with('error', 'A student account with this mobile number already exists.');
         }
 
-        if ((int) $pending['attempts'] >= self::MAX_ATTEMPTS) {
-            $request->session()->forget(self::SESSION_KEY);
-
-            return redirect()->route('register')
-                ->with('error', 'Too many incorrect attempts. Please register again.');
-        }
-
-        if (! hash_equals((string) $pending['code'], (string) $validated['code'])) {
-            $pending['attempts'] = (int) $pending['attempts'] + 1;
-            $request->session()->put(self::SESSION_KEY, $pending);
-
-            return back()->with('error', 'The verification code is incorrect. Please try again.');
-        }
-
-        if (User::where('phone', $pending['phone'])->exists()) {
-            $request->session()->forget(self::SESSION_KEY);
-
-            return redirect()->route('register')
-                ->with('error', 'An account with this mobile number already exists.');
-        }
+        $nameParts = isset($pending['first_name'], $pending['last_name'])
+            ? [
+                'first_name' => $pending['first_name'],
+                'middle_initial' => $pending['middle_initial'] ?? null,
+                'last_name' => $pending['last_name'],
+            ]
+            : User::splitFullName((string) ($pending['name'] ?? ''));
 
         $user = User::create([
-            'name' => $pending['name'],
+            'role_id' => Role::idFor(Role::STUDENT),
+            'first_name' => $nameParts['first_name'],
+            'middle_initial' => $nameParts['middle_initial'],
+            'last_name' => $nameParts['last_name'],
             'phone' => $pending['phone'],
             'password' => $pending['password'],
-            'role' => 'student',
         ]);
 
         $request->session()->forget(self::SESSION_KEY);
@@ -194,87 +170,13 @@ class RegistrationController extends Controller
             return $this->redirectAuthenticatedUser();
         }
 
-        $pending = $request->session()->get(self::SESSION_KEY);
+        $result = $this->phoneVerification->resend($request, self::SESSION_KEY, 'Phone verification code');
 
-        if (! is_array($pending)) {
-            return redirect()->route('register')
-                ->with('error', 'Please register first to receive a verification code.');
-        }
-
-        if ($this->isExpired($pending)) {
-            $request->session()->forget(self::SESSION_KEY);
-
-            return redirect()->route('register')
-                ->with('error', 'Your verification code expired. Please register again.');
-        }
-
-        if (now()->timestamp - (int) $pending['last_sent_at'] < self::RESEND_COOLDOWN_SECONDS) {
-            return back()->with('error', 'Please wait a minute before requesting another code.');
-        }
-
-        $code = $this->generateCode();
-        $smsSent = $this->sendVerificationCode($pending['phone'], $code);
-        $isLocal = $this->allowsLocalSmsFallback();
-        $smsConfigured = filled(config('services.textbee.key'));
-
-        if ((! $smsSent || ! $smsConfigured) && ! $isLocal) {
-            return back()->with('error', 'We could not send a new verification code. Please try again.');
-        }
-
-        $usedFallback = $isLocal && (! $smsSent || ! $smsConfigured);
-
-        if ($usedFallback && ! $smsSent) {
-            Log::warning('TextBee SMS failed; using local verification code fallback.', [
-                'phone' => $pending['phone'],
-                'code' => $code,
-            ]);
-        }
-
-        $pending['code'] = $code;
-        $pending['expires_at'] = now()->addMinutes(self::CODE_LIFETIME_MINUTES)->timestamp;
-        $pending['attempts'] = 0;
-        $pending['last_sent_at'] = now()->timestamp;
-        $pending['fallback'] = $usedFallback;
-        $request->session()->put(self::SESSION_KEY, $pending);
-
-        return back()->with('status', $usedFallback
-            ? 'TextBee could not send an SMS, so a demo verification code is shown below.'
-            : 'A new verification code was sent to '.$this->maskPhone($pending['phone']).'.');
-    }
-
-    private function sendVerificationCode(string $phone, string $code): bool
-    {
-        $message = 'Your PUP Lopez Van Transport verification code is '.$code.'. It expires in '.self::CODE_LIFETIME_MINUTES.' minutes.';
-
-        return $this->smsService->send($phone, $message, 'Phone verification code');
-    }
-
-    private function generateCode(): string
-    {
-        return str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-    }
-
-    /**
-     * @param  array<string, mixed>  $pending
-     */
-    private function isExpired(array $pending): bool
-    {
-        return now()->timestamp > (int) ($pending['expires_at'] ?? 0);
-    }
-
-    private function maskPhone(string $phone): string
-    {
-        return substr($phone, 0, 4).'***'.substr($phone, -4);
-    }
-
-    private function allowsLocalSmsFallback(): bool
-    {
-        return app()->environment(['local', 'testing']);
-    }
-
-    private function shouldExposeDemoCode(): bool
-    {
-        return blank(config('services.textbee.key')) && $this->allowsLocalSmsFallback();
+        return match ($result['status']) {
+            'expired' => redirect()->route('register')->with('error', $result['message']),
+            'cooldown', 'failed' => back()->with('error', $result['message']),
+            default => back()->with('status', $result['message']),
+        };
     }
 
     private function redirectAuthenticatedUser(): RedirectResponse

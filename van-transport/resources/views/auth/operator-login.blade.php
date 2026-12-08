@@ -124,7 +124,11 @@
             </div>
         </form>
 
-        <p class="text-2xs text-slate-400 text-center mt-6">
+        <p class="text-xs text-slate-500 text-center mt-6">
+            New terminal operator?
+            <a href="{{ route('operator.register') }}" class="font-semibold text-amber-600 hover:underline">Register for an account</a>
+        </p>
+        <p class="text-2xs text-slate-400 text-center mt-3">
             Commuter?
             <a href="{{ route('login') }}" class="font-semibold text-slate-500 hover:text-slate-700 hover:underline">Student log in</a>
         </p>

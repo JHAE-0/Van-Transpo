@@ -12,8 +12,12 @@ class EnsureUserIsOperator
     {
         $user = $request->user();
 
-        if (! $user || ! $user->isOperator() || ! $user->is_active || ! $user->terminal_id) {
+        if (! $user || ! $user->isOperator() || ! $user->is_active) {
             abort(403);
+        }
+
+        if (! $user->terminal_id && ! $request->routeIs('operator.terminal.setup', 'operator.terminal.setup.store')) {
+            return redirect()->route('operator.terminal.setup');
         }
 
         return $next($request);

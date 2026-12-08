@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Stop extends Model
@@ -34,8 +35,9 @@ class Stop extends Model
         return $this->hasMany(Trip::class, 'stop_id');
     }
 
-    public function operators(): HasMany
+    public function operators(): BelongsToMany
     {
-        return $this->hasMany(User::class, 'terminal_id');
+        return $this->belongsToMany(User::class, 'operator_terminals', 'stop_id', 'user_id')
+            ->withPivot('assigned_at');
     }
 }

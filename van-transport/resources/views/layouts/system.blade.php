@@ -19,9 +19,12 @@
                         </span>
                         <span>System Console</span>
                     </a>
-                    <nav class="hidden sm:flex items-center space-x-4">
+                    <nav class="hidden sm:flex items-center space-x-2">
                         <a href="{{ route('system.operators.index') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{ request()->routeIs('system.operators.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }} transition">
                             Terminal Operators
+                        </a>
+                        <a href="{{ route('system.users.index') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{ request()->routeIs('system.users.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }} transition">
+                            Users
                         </a>
                     </nav>
                 </div>
@@ -39,6 +42,17 @@
                 </div>
             </div>
         </div>
+        <!-- Mobile navigation bar -->
+        <nav aria-label="Mobile navigation" class="sm:hidden border-t border-slate-800 bg-slate-950">
+            <div class="max-w-6xl mx-auto px-2 py-1.5 flex items-center justify-around gap-1 overflow-x-auto">
+                <a href="{{ route('system.operators.index') }}" class="px-2.5 py-1.5 rounded-lg text-[11px] whitespace-nowrap transition {{ request()->routeIs('system.operators.*') ? 'bg-slate-800 text-emerald-400 font-semibold' : 'font-medium text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+                    Terminal Operators
+                </a>
+                <a href="{{ route('system.users.index') }}" class="px-2.5 py-1.5 rounded-lg text-[11px] whitespace-nowrap transition {{ request()->routeIs('system.users.*') ? 'bg-slate-800 text-emerald-400 font-semibold' : 'font-medium text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+                    Users
+                </a>
+            </div>
+        </nav>
     </header>
 
     <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Destination;
 use App\Models\Stop;
 use App\Models\Trip;
 use Carbon\Carbon;
@@ -36,12 +37,14 @@ class SearchController extends Controller
             $timeSlot = '';
         }
 
-        $query = Trip::with('stop')
+        $query = Trip::with(['stop', 'destinationRecord', 'operatingDays'])
             ->where('is_active', true)
             ->orderBy('departure_time');
 
         if ($destination !== '') {
-            $query->where('destination', 'ILIKE', "%{$destination}%");
+            $query->whereHas('destinationRecord', function ($destQuery) use ($destination) {
+                $destQuery->where('name', 'ILIKE', "%{$destination}%");
+            });
         }
 
         if ($stopId !== null) {
@@ -70,12 +73,12 @@ class SearchController extends Controller
         })->values();
 
         $stops = Stop::orderBy('name')->get();
-        $popularDestinations = Trip::where('is_active', true)
-            ->select('destination')
-            ->distinct()
-            ->orderBy('destination')
+        $popularDestinations = Destination::whereHas('trips', function ($tripQuery) {
+            $tripQuery->where('is_active', true);
+        })
+            ->orderBy('name')
             ->limit(6)
-            ->pluck('destination');
+            ->pluck('name');
 
         $activeReservationForDate = $request->user()?->activeReservationForDate($dateStr);
 

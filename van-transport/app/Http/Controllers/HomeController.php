@@ -22,7 +22,7 @@ class HomeController extends Controller
 
         $stopsCount = Stop::count();
 
-        $activeTrips = Trip::with('stop')
+        $activeTrips = Trip::with(['stop', 'destinationRecord', 'operatingDays'])
             ->where('is_active', true)
             ->orderBy('departure_time')
             ->get();

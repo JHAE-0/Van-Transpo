@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Reservation;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\TextBeeSmsService;
 use Illuminate\Http\RedirectResponse;
@@ -55,11 +55,18 @@ class ProfileController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'phone' => ['required', 'string', 'regex:/^09\d{9}$/', Rule::unique('users', 'phone')->ignore($user->id)],
+            'phone' => [
+                'required',
+                'string',
+                'regex:/^09\d{9}$/',
+                Rule::unique('users', 'phone')->ignore($user->id)->where(
+                    fn ($query) => $query->where('role_id', Role::idFor(Role::STUDENT))
+                ),
+            ],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
         ], [
             'phone.regex' => 'Enter a valid Philippine mobile number (e.g. 09123456789).',
-            'phone.unique' => 'An account with this mobile number already exists.',
+            'phone.unique' => 'A student account with this mobile number already exists.',
         ]);
 
         $newName = trim($validated['name']);
@@ -181,11 +188,14 @@ class ProfileController extends Controller
             return back()->with('error', 'The verification code is incorrect. Please try again.');
         }
 
-        if (User::where('phone', $pending['phone'])->where('id', '!=', $user->id)->exists()) {
+        if (User::where('phone', $pending['phone'])
+            ->where('role_id', Role::idFor(Role::STUDENT))
+            ->where('id', '!=', $user->id)
+            ->exists()) {
             $request->session()->forget(self::SESSION_KEY);
 
             return redirect()->route('profile.edit')
-                ->with('error', 'An account with this mobile number already exists.');
+                ->with('error', 'A student account with this mobile number already exists.');
         }
 
         DB::transaction(function () use ($user, $pending) {
@@ -197,14 +207,6 @@ class ProfileController extends Controller
             }
 
             $user->save();
-
-            Reservation::where('user_id', $user->id)
-                ->where('status', 'active')
-                ->update([
-                    'name' => $user->name,
-                    'contact_number' => $user->phone,
-                    'updated_at' => now(),
-                ]);
         });
 
         Auth::setUser($user->fresh());

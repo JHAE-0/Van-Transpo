@@ -6,6 +6,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Operator\AuthController as OperatorAuthController;
 use App\Http\Controllers\Operator\DashboardController as OperatorDashboardController;
 use App\Http\Controllers\Operator\LogController as OperatorLogController;
+use App\Http\Controllers\Operator\RegistrationController as OperatorRegistrationController;
 use App\Http\Controllers\Operator\ReservationController as OperatorReservationController;
 use App\Http\Controllers\Operator\TerminalController as OperatorTerminalController;
 use App\Http\Controllers\Operator\TripController as OperatorTripController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\StopController;
 use App\Http\Controllers\SuperAdmin\AuthController as SuperAdminAuthController;
 use App\Http\Controllers\SuperAdmin\LogController as SuperAdminLogController;
 use App\Http\Controllers\SuperAdmin\OperatorController as SuperAdminOperatorController;
+use App\Http\Controllers\SuperAdmin\UserController as SuperAdminUserController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -47,6 +49,18 @@ Route::get('/operator/login', [OperatorAuthController::class, 'showLogin'])->nam
 Route::post('/operator/login', [OperatorAuthController::class, 'login'])
     ->middleware('throttle:5,1')
     ->name('operator.login.post');
+
+Route::get('/operator/register', [OperatorRegistrationController::class, 'showRegister'])->name('operator.register');
+Route::post('/operator/register', [OperatorRegistrationController::class, 'register'])
+    ->middleware('throttle:5,1')
+    ->name('operator.register.post');
+Route::get('/operator/register/verify', [OperatorRegistrationController::class, 'showVerification'])->name('operator.register.verify');
+Route::post('/operator/register/verify', [OperatorRegistrationController::class, 'verify'])
+    ->middleware('throttle:5,1')
+    ->name('operator.register.verify.post');
+Route::post('/operator/register/resend', [OperatorRegistrationController::class, 'resend'])
+    ->middleware('throttle:3,1')
+    ->name('operator.register.resend');
 
 Route::get('/system/login', [SuperAdminAuthController::class, 'showLogin'])->name('system.login');
 Route::post('/system/login', [SuperAdminAuthController::class, 'login'])
@@ -113,6 +127,9 @@ Route::middleware('auth')->group(function () {
 */
 
 Route::middleware(['auth', 'operator', 'record_activity'])->prefix('operator')->name('operator.')->group(function () {
+    Route::get('/terminal/setup', [OperatorTerminalController::class, 'setup'])->name('terminal.setup');
+    Route::post('/terminal/setup', [OperatorTerminalController::class, 'storeSetup'])->name('terminal.setup.store');
+
     Route::get('/', [OperatorDashboardController::class, 'index'])->name('dashboard');
     Route::get('/logs', [OperatorLogController::class, 'index'])->name('logs');
 
@@ -137,10 +154,18 @@ Route::middleware(['auth', 'operator', 'record_activity'])->prefix('operator')->
 Route::middleware(['auth', 'super_admin', 'record_activity'])->prefix('system')->name('system.')->group(function () {
     Route::get('/', [SuperAdminOperatorController::class, 'index'])->name('operators.index');
     Route::get('/logs', [SuperAdminLogController::class, 'index'])->name('logs');
-    Route::get('/operators/create', [SuperAdminOperatorController::class, 'create'])->name('operators.create');
-    Route::post('/operators', [SuperAdminOperatorController::class, 'store'])->name('operators.store');
-    Route::patch('/operators/{operator}/status', [SuperAdminOperatorController::class, 'updateStatus'])->name('operators.update_status');
-    Route::patch('/operators/{operator}/phone', [SuperAdminOperatorController::class, 'updatePhone'])->name('operators.update_phone');
-    Route::patch('/operators/{operator}/password', [SuperAdminOperatorController::class, 'updatePassword'])->name('operators.update_password');
-    Route::delete('/operators/{operator}', [SuperAdminOperatorController::class, 'destroy'])->name('operators.destroy');
+    Route::post('/operators/{operator}/approve', [SuperAdminOperatorController::class, 'approve'])->whereNumber('operator')->name('operators.approve');
+    Route::post('/operators/{operator}/reject', [SuperAdminOperatorController::class, 'reject'])->whereNumber('operator')->name('operators.reject');
+    Route::patch('/operators/{operator}/terminal', [SuperAdminOperatorController::class, 'updateTerminal'])->whereNumber('operator')->name('operators.update_terminal');
+    Route::patch('/operators/{operator}/status', [SuperAdminOperatorController::class, 'updateStatus'])->whereNumber('operator')->name('operators.update_status');
+    Route::patch('/operators/{operator}/phone', [SuperAdminOperatorController::class, 'updatePhone'])->whereNumber('operator')->name('operators.update_phone');
+    Route::patch('/operators/{operator}/password', [SuperAdminOperatorController::class, 'updatePassword'])->whereNumber('operator')->name('operators.update_password');
+    Route::delete('/operators/{operator}', [SuperAdminOperatorController::class, 'destroy'])->whereNumber('operator')->name('operators.destroy');
+
+    // Commuter (Student) User Management
+    Route::get('/users', [SuperAdminUserController::class, 'index'])->name('users.index');
+    Route::patch('/users/{user}/status', [SuperAdminUserController::class, 'updateStatus'])->whereNumber('user')->name('users.update_status');
+    Route::patch('/users/{user}/phone', [SuperAdminUserController::class, 'updatePhone'])->whereNumber('user')->name('users.update_phone');
+    Route::patch('/users/{user}/password', [SuperAdminUserController::class, 'updatePassword'])->whereNumber('user')->name('users.update_password');
+    Route::delete('/users/{user}', [SuperAdminUserController::class, 'destroy'])->whereNumber('user')->name('users.destroy');
 });

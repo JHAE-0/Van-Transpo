@@ -56,8 +56,8 @@
     @endforeach
 </div>
 
-<div class="relative z-10 max-w-md mx-auto my-8">
-    <div class="bg-white/95 backdrop-blur-xs rounded-2xl p-8 border border-slate-200 shadow-sm">
+<div class="relative z-10 w-full max-w-md mx-auto my-4 sm:my-8">
+    <div class="bg-white/95 backdrop-blur-xs rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
         <div class="text-center mb-6">
             <div class="w-12 h-12 rounded-xl bg-amber-500 text-white flex items-center justify-center text-xl mx-auto mb-3 shadow-xs">
                 🚐

@@ -63,8 +63,6 @@ class MyReservationsTest extends TestCase
             'trip_id' => $trip->id,
             'user_id' => $user->id,
             'travel_date' => $futureDate,
-            'name' => 'Upcoming Commuter',
-            'contact_number' => '09170002222',
             'code' => 'MYRS01',
             'status' => 'active',
             'seat_number' => $upcomingSeat,
@@ -74,8 +72,6 @@ class MyReservationsTest extends TestCase
             'trip_id' => $trip->id,
             'user_id' => $user->id,
             'travel_date' => $pastDate,
-            'name' => 'Past Commuter',
-            'contact_number' => '09170002222',
             'code' => 'MYRS02',
             'status' => 'cancelled',
             'seat_number' => 1,
@@ -85,8 +81,6 @@ class MyReservationsTest extends TestCase
             'trip_id' => $trip->id,
             'user_id' => $other->id,
             'travel_date' => $futureDate,
-            'name' => 'Other Commuter',
-            'contact_number' => '09170003333',
             'code' => 'OTHR01',
             'status' => 'active',
             'seat_number' => $this->availableSeatNumber($trip, $futureDate),
@@ -111,8 +105,7 @@ class MyReservationsTest extends TestCase
         $student = User::factory()->create(['phone' => '09170004444']);
         $other = User::factory()->create(['phone' => '09170005555']);
         $trip = Trip::where('is_active', true)->firstOrFail();
-        $operator = User::factory()->operator()->create([
-            'terminal_id' => $trip->stop_id,
+        $operator = User::factory()->operator($trip->stop_id)->create([
             'name' => 'Stop Hotline Operator',
             'phone' => '09176667788',
         ]);
@@ -122,8 +115,6 @@ class MyReservationsTest extends TestCase
             'trip_id' => $trip->id,
             'user_id' => $student->id,
             'travel_date' => $futureDate,
-            'name' => $student->name,
-            'contact_number' => $student->phone,
             'code' => 'RCPT01',
             'status' => 'active',
             'seat_number' => $this->availableSeatNumber($trip, $futureDate),

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Trip extends Model
@@ -18,18 +19,18 @@ class Trip extends Model
 
     protected $fillable = [
         'stop_id',
-        'destination',
+        'destination_id',
         'departure_time',
         'fare',
         'capacity',
-        'days_of_week',
         'is_active',
     ];
 
     protected function casts(): array
     {
         return [
-            'days_of_week' => 'array',
+            'stop_id' => 'integer',
+            'destination_id' => 'integer',
             'departure_time' => 'string',
             'fare' => 'decimal:2',
             'capacity' => 'integer',
@@ -44,6 +45,17 @@ class Trip extends Model
         return $this->belongsTo(Stop::class, 'stop_id');
     }
 
+    public function destinationRecord(): BelongsTo
+    {
+        return $this->belongsTo(Destination::class, 'destination_id');
+    }
+
+    public function operatingDays(): BelongsToMany
+    {
+        return $this->belongsToMany(DayOfWeek::class, 'trip_operating_days', 'trip_id', 'day_id')
+            ->orderBy('days_of_week.id');
+    }
+
     public function reservations(): HasMany
     {
         return $this->hasMany(Reservation::class, 'trip_id');
@@ -52,6 +64,64 @@ class Trip extends Model
     public function scopeForTerminal(Builder $query, int $terminalId): Builder
     {
         return $query->where('stop_id', $terminalId);
+    }
+
+    /**
+     * Resolve or set the trip destination name via destinations lookup table.
+     */
+    protected function destination(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => $this->destinationRecord?->name,
+            set: function (string $value): array {
+                $this->unsetRelation('destinationRecord');
+
+                return ['destination_id' => Destination::resolveId($value)];
+            },
+        );
+    }
+
+    /**
+     * Expose operating day IDs (1..7) from the trip_operating_days join table.
+     */
+    protected function daysOfWeek(): Attribute
+    {
+        return Attribute::make(
+            get: function (): array {
+                if (! $this->exists) {
+                    return [1, 2, 3, 4, 5, 6, 7];
+                }
+
+                $days = $this->relationLoaded('operatingDays')
+                    ? $this->operatingDays
+                    : $this->operatingDays()->get();
+
+                return $days->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->sort()
+                    ->values()
+                    ->all();
+            },
+        );
+    }
+
+    /**
+     * Sync ISO weekday IDs (1..7) in trip_operating_days.
+     *
+     * @param  array<int, int|string>  $dayIds
+     */
+    public function syncOperatingDays(array $dayIds): void
+    {
+        DayOfWeek::ensureSeeded();
+
+        $normalized = array_values(array_unique(array_filter(
+            array_map('intval', $dayIds),
+            fn (int $day) => $day >= 1 && $day <= 7
+        )));
+        sort($normalized);
+
+        $this->operatingDays()->sync($normalized);
+        $this->unsetRelation('operatingDays');
     }
 
     public function seatsLeftForDate(string|Carbon $date): int
@@ -153,9 +223,7 @@ class Trip extends Model
 
     public function runsOnWeekday(int $isoWeekday): bool
     {
-        $days = is_array($this->days_of_week) ? $this->days_of_week : [];
-
-        return in_array($isoWeekday, $days);
+        return in_array($isoWeekday, $this->days_of_week, true);
     }
 
     public function isPastCutoff(string|Carbon $date): bool

@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Operator;
 
 use App\Http\Controllers\Controller;
+use App\Models\Destination;
 use App\Models\Trip;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class TripController extends Controller
@@ -17,7 +19,7 @@ class TripController extends Controller
 
         $status = (string) $request->query('status', '');
 
-        $query = Trip::with('stop')
+        $query = Trip::with(['stop', 'destinationRecord', 'operatingDays'])
             ->forTerminal($terminal->id)
             ->withCount('reservations')
             ->orderBy('departure_time');
@@ -46,7 +48,6 @@ class TripController extends Controller
                 'capacity' => 13,
                 'fare' => 50.00,
                 'departure_time' => '07:00',
-                'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
                 'is_active' => true,
             ]),
             'isEdit' => false,
@@ -68,13 +69,20 @@ class TripController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
-        $validated['stop_id'] = $terminal->id;
-        $validated['departure_time'] = $validated['departure_time'].':00';
-        $validated['is_active'] = $request->boolean('is_active');
-        $validated['days_of_week'] = array_map('intval', $validated['days_of_week']);
-        sort($validated['days_of_week']);
+        $trip = DB::transaction(function () use ($terminal, $validated, $request) {
+            $trip = Trip::create([
+                'stop_id' => $terminal->id,
+                'destination_id' => Destination::resolveId($validated['destination']),
+                'departure_time' => $validated['departure_time'].':00',
+                'fare' => $validated['fare'],
+                'capacity' => $validated['capacity'],
+                'is_active' => $request->boolean('is_active'),
+            ]);
 
-        $trip = Trip::create($validated);
+            $trip->syncOperatingDays($validated['days_of_week']);
+
+            return $trip->load(['destinationRecord', 'operatingDays']);
+        });
 
         return redirect()->route('operator.trips.index')
             ->with('success', "Trip to '{$trip->destination}' created successfully.");
@@ -88,7 +96,7 @@ class TripController extends Controller
 
         return view('operator.trips.form', [
             'terminal' => $terminal,
-            'trip' => $trip->loadCount('reservations'),
+            'trip' => $trip->loadMissing(['destinationRecord', 'operatingDays'])->loadCount('reservations'),
             'isEdit' => true,
         ]);
     }
@@ -111,12 +119,20 @@ class TripController extends Controller
         if (strlen($timeStr) === 5) {
             $timeStr .= ':00';
         }
-        $validated['departure_time'] = $timeStr;
-        $validated['is_active'] = $request->boolean('is_active');
-        $validated['days_of_week'] = array_map('intval', $validated['days_of_week']);
-        sort($validated['days_of_week']);
 
-        $trip->update($validated);
+        DB::transaction(function () use ($trip, $validated, $timeStr, $request) {
+            $trip->update([
+                'destination_id' => Destination::resolveId($validated['destination']),
+                'departure_time' => $timeStr,
+                'fare' => $validated['fare'],
+                'capacity' => $validated['capacity'],
+                'is_active' => $request->boolean('is_active'),
+            ]);
+
+            $trip->syncOperatingDays($validated['days_of_week']);
+        });
+
+        $trip->load(['destinationRecord', 'operatingDays']);
 
         return redirect()->route('operator.trips.index')
             ->with('success', "Trip to '{$trip->destination}' updated successfully.");
@@ -126,6 +142,7 @@ class TripController extends Controller
     {
         $this->ensureOwned($request, $trip);
 
+        $trip->loadMissing('destinationRecord');
         $dest = $trip->destination;
         $trip->delete();
 

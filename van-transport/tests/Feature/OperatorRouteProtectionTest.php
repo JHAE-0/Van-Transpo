@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Destination;
 use App\Models\Reservation;
 use App\Models\Stop;
 use App\Models\Trip;
@@ -18,6 +19,7 @@ class OperatorRouteProtectionTest extends TestCase
         $protectedUrls = [
             '/operator',
             '/operator/terminal',
+            '/operator/terminal/setup',
             '/operator/trips',
             '/operator/trips/create',
             '/operator/reservations',
@@ -32,7 +34,7 @@ class OperatorRouteProtectionTest extends TestCase
     {
         $protectedUrls = [
             '/system',
-            '/system/operators/create',
+            '/system/users',
         ];
 
         foreach ($protectedUrls as $url) {
@@ -75,7 +77,7 @@ class OperatorRouteProtectionTest extends TestCase
         $operator = User::factory()->operator()->create();
 
         $this->actingAs($operator)->get(route('system.operators.index'))->assertStatus(403);
-        $this->actingAs($operator)->get(route('system.operators.create'))->assertStatus(403);
+        $this->actingAs($operator)->get(route('system.users.index'))->assertStatus(403);
     }
 
     public function test_super_admin_cannot_access_operator_routes(): void
@@ -123,13 +125,13 @@ class OperatorRouteProtectionTest extends TestCase
 
         $tripB = Trip::create([
             'stop_id' => $operatorB->terminal_id,
-            'destination' => 'Other Terminal Destination',
+            'destination_id' => Destination::resolveId('Other Terminal Destination'),
             'departure_time' => '09:00:00',
             'fare' => 60,
             'capacity' => 12,
-            'days_of_week' => [1, 2, 3, 4, 5],
             'is_active' => true,
         ]);
+        $tripB->syncOperatingDays([1, 2, 3, 4, 5]);
 
         $this->actingAs($operatorA)->get(route('operator.trips.edit', $tripB))->assertNotFound();
 
@@ -146,7 +148,7 @@ class OperatorRouteProtectionTest extends TestCase
 
         $this->assertDatabaseHas('trips', [
             'id' => $tripB->id,
-            'destination' => 'Other Terminal Destination',
+            'destination_id' => $tripB->destination_id,
         ]);
     }
 
@@ -157,22 +159,21 @@ class OperatorRouteProtectionTest extends TestCase
 
         $tripB = Trip::create([
             'stop_id' => $operatorB->terminal_id,
-            'destination' => 'Other Terminal Destination',
+            'destination_id' => Destination::resolveId('Other Terminal Destination'),
             'departure_time' => '09:00:00',
             'fare' => 60,
             'capacity' => 12,
-            'days_of_week' => [1, 2, 3, 4, 5],
             'is_active' => true,
         ]);
+        $tripB->syncOperatingDays([1, 2, 3, 4, 5]);
 
         $travelDate = now()->addDay()->toDateString();
+        $otherPassenger = User::factory()->create(['name' => 'Other Terminal Passenger']);
 
         $reservation = Reservation::create([
             'trip_id' => $tripB->id,
-            'user_id' => User::factory()->create()->id,
+            'user_id' => $otherPassenger->id,
             'travel_date' => $travelDate,
-            'name' => 'Other Terminal Passenger',
-            'contact_number' => '09175550000',
             'code' => 'OTH123',
             'status' => 'active',
             'seat_number' => 1,
@@ -198,13 +199,13 @@ class OperatorRouteProtectionTest extends TestCase
 
         $trip = Trip::create([
             'stop_id' => $operator->terminal_id,
-            'destination' => 'Dashboard Summary Destination',
+            'destination_id' => Destination::resolveId('Dashboard Summary Destination'),
             'departure_time' => '23:45:00',
             'fare' => 100,
             'capacity' => 13,
-            'days_of_week' => [$isoWeekday],
             'is_active' => true,
         ]);
+        $trip->syncOperatingDays([$isoWeekday]);
 
         $passenger = User::factory()->create();
 
@@ -212,8 +213,6 @@ class OperatorRouteProtectionTest extends TestCase
             'trip_id' => $trip->id,
             'user_id' => $passenger->id,
             'travel_date' => $dateStr,
-            'name' => 'Active Passenger',
-            'contact_number' => '09170001111',
             'code' => 'DASH01',
             'status' => 'active',
             'seat_number' => 1,
@@ -223,8 +222,6 @@ class OperatorRouteProtectionTest extends TestCase
             'trip_id' => $trip->id,
             'user_id' => $passenger->id,
             'travel_date' => $dateStr,
-            'name' => 'Cancelled Passenger',
-            'contact_number' => '09170002222',
             'code' => 'DASH02',
             'status' => 'cancelled',
             'seat_number' => 2,
@@ -258,20 +255,18 @@ class OperatorRouteProtectionTest extends TestCase
 
         $trip = Trip::create([
             'stop_id' => $operator->terminal_id,
-            'destination' => 'Overview Destination',
+            'destination_id' => Destination::resolveId('Overview Destination'),
             'departure_time' => '08:00:00',
             'fare' => 75,
             'capacity' => 12,
-            'days_of_week' => [$isoWeekday],
             'is_active' => true,
         ]);
+        $trip->syncOperatingDays([$isoWeekday]);
 
         Reservation::create([
             'trip_id' => $trip->id,
             'user_id' => User::factory()->create()->id,
             'travel_date' => $dateStr,
-            'name' => 'Overview Passenger',
-            'contact_number' => '09170003333',
             'code' => 'OVR01',
             'status' => 'active',
             'seat_number' => 1,

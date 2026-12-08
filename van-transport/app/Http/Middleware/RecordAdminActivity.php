@@ -36,6 +36,12 @@ class RecordAdminActivity
             return $response;
         }
 
+        if ($routeName === 'operator.terminal.setup.store') {
+            $freshOperator = $user->fresh(['terminal']);
+            $targetContext['terminal_id'] = $freshOperator?->terminal_id;
+            $targetContext['terminal_name'] = $freshOperator?->terminal?->name;
+        }
+
         [$description, $terminalId, $terminalName] = $this->describeAction(
             $request,
             $user,
@@ -79,8 +85,14 @@ class RecordAdminActivity
             $context['terminal_name'] = $operatorParam->terminal?->name;
         }
 
+        $userParam = $route?->parameter('user');
+        if ($userParam instanceof User) {
+            $context['target_user_name'] = $userParam->name;
+        }
+
         $tripParam = $route?->parameter('trip');
         if ($tripParam instanceof Trip) {
+            $tripParam->loadMissing('destinationRecord');
             $context['trip_id'] = $tripParam->id;
             $context['trip_destination'] = $tripParam->destination;
         }
@@ -103,24 +115,26 @@ class RecordAdminActivity
         $terminalName = $context['terminal_name'] ?? $user->terminal?->name;
 
         $operatorName = (string) ($context['operator_name'] ?? $request->input('name', 'operator'));
-        $createdOperatorName = $request->filled('first_name')
-            ? User::formatFullName(
-                (string) $request->input('first_name'),
-                $request->input('middle_initial'),
-                (string) $request->input('last_name')
-            )
-            : (string) $request->input('name');
+        $targetUserName = (string) ($context['target_user_name'] ?? 'user');
         $tripDestination = (string) ($request->input('destination') ?? $context['trip_destination'] ?? 'trip');
 
         $description = match ($routeName) {
             'system.operators.index' => 'Viewed Terminal Operators console',
-            'system.operators.create' => 'Opened Create Terminal Operator form',
-            'system.operators.store' => "Created terminal operator '{$createdOperatorName}' ({$request->input('email')})",
+            'system.operators.approve' => "Approved terminal operator '{$operatorName}'",
+            'system.operators.reject' => "Declined terminal operator request for '{$operatorName}'",
+            'system.operators.update_terminal' => "Updated terminal assignment for '{$operatorName}'",
             'system.operators.update_status' => ($request->boolean('is_active') ? 'Activated' : 'Deactivated')." terminal operator '{$operatorName}'",
             'system.operators.update_phone' => "Updated contact number for terminal operator '{$operatorName}' to {$request->input('phone')}",
             'system.operators.update_password' => "Reset password for terminal operator '{$operatorName}'",
             'system.operators.destroy' => "Deleted terminal operator '{$operatorName}'",
+            'system.users.index' => 'Viewed Commuter Users console',
+            'system.users.update_status' => ($request->boolean('is_active') ? 'Activated' : 'Deactivated')." commuter account '{$targetUserName}'",
+            'system.users.update_phone' => "Updated contact number for commuter '{$targetUserName}' to {$request->input('phone')}",
+            'system.users.update_password' => "Reset password for commuter '{$targetUserName}'",
+            'system.users.destroy' => "Deleted commuter account '{$targetUserName}'",
             'operator.dashboard' => 'Viewed Operator Dashboard',
+            'operator.terminal.setup' => 'Opened Terminal Setup page',
+            'operator.terminal.setup.store' => "Configured terminal '".($terminalName ?? 'Terminal')."' during setup",
             'operator.terminal.edit' => 'Opened My Terminal settings',
             'operator.terminal.update' => "Updated terminal details for '{$request->input('name')}'",
             'operator.trips.index' => 'Viewed Trips & Schedules',

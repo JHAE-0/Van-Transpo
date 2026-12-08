@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Role;
 use App\Models\User;
 use App\Services\ActivityLogService;
 use Illuminate\Http\RedirectResponse;
@@ -45,7 +46,8 @@ class AuthController extends Controller
         if (! Auth::attempt([
             'phone' => $value,
             'password' => $credentials['password'],
-            'role' => 'student',
+            'role_id' => Role::idFor(Role::STUDENT),
+            'is_active' => true,
         ], $remember)) {
             throw ValidationException::withMessages([
                 'identifier' => 'The provided credentials do not match our records.',

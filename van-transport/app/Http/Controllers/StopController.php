@@ -30,7 +30,9 @@ class StopController extends Controller
         $isoWeekday = (int) $selectedDate->format('N');
 
         $stops = Stop::with(['trips' => function ($q) {
-            $q->where('is_active', true)->orderBy('departure_time');
+            $q->with(['destinationRecord', 'operatingDays'])
+                ->where('is_active', true)
+                ->orderBy('departure_time');
         }])->get();
 
         $data = $stops->map(function (Stop $stop) use ($dateStr, $isoWeekday, $selectedDate) {
@@ -107,7 +109,9 @@ class StopController extends Controller
         $isoWeekday = (int) $selectedDate->format('N');
 
         $stop->load(['trips' => function ($q) {
-            $q->where('is_active', true)->orderBy('departure_time');
+            $q->with(['destinationRecord', 'operatingDays'])
+                ->where('is_active', true)
+                ->orderBy('departure_time');
         }]);
 
         $tripsForDate = $stop->trips->filter(function ($trip) use ($isoWeekday) {

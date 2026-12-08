@@ -20,7 +20,7 @@ class DashboardController extends Controller
         $dateStr = $today->toDateString();
         $isoWeekday = (int) $today->format('N');
 
-        $todayTrips = Trip::with('stop')
+        $todayTrips = Trip::with(['stop', 'destinationRecord', 'operatingDays'])
             ->forTerminal($terminal->id)
             ->where('is_active', true)
             ->orderBy('departure_time')

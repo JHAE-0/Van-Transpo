@@ -16,8 +16,7 @@ class ReservationPhase5Test extends TestCase
     public function test_reservation_is_linked_to_the_authenticated_account(): void
     {
         $trip = Trip::where('is_active', true)->firstOrFail();
-        $operator = User::factory()->operator()->create([
-            'terminal_id' => $trip->stop_id,
+        $operator = User::factory()->operator($trip->stop_id)->create([
             'name' => 'Terminal Dispatch',
             'phone' => '09178889900',
         ]);
@@ -77,9 +76,8 @@ class ReservationPhase5Test extends TestCase
             ]),
         ]);
 
-        $trip = Trip::with('stop')->where('is_active', true)->firstOrFail();
-        User::factory()->operator()->create([
-            'terminal_id' => $trip->stop_id,
+        $trip = Trip::with(['stop', 'destinationRecord'])->where('is_active', true)->firstOrFail();
+        User::factory()->operator($trip->stop_id)->create([
             'phone' => '09178889900',
         ]);
         $user = User::factory()->create([

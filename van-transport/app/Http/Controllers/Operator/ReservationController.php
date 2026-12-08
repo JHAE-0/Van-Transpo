@@ -22,7 +22,7 @@ class ReservationController extends Controller
         $timezone = 'Asia/Manila';
         $today = now()->setTimezone($timezone)->startOfDay();
 
-        $trips = Trip::with('stop')
+        $trips = Trip::with(['stop', 'destinationRecord', 'operatingDays'])
             ->forTerminal($terminal->id)
             ->where('is_active', true)
             ->orderBy('departure_time')
@@ -43,12 +43,13 @@ class ReservationController extends Controller
         $seatOccupants = [];
 
         if ($selectedTripId) {
-            $selectedTrip = Trip::with('stop')
+            $selectedTrip = Trip::with(['stop', 'destinationRecord', 'operatingDays'])
                 ->forTerminal($terminal->id)
                 ->find($selectedTripId);
 
             if ($selectedTrip) {
-                $reservations = Reservation::where('trip_id', $selectedTrip->id)
+                $reservations = Reservation::with('user')
+                    ->where('trip_id', $selectedTrip->id)
                     ->where('travel_date', $selectedDate->toDateString())
                     ->orderBy('seat_number')
                     ->orderBy('created_at')
@@ -109,7 +110,7 @@ class ReservationController extends Controller
         $terminal = $request->user()->terminal;
         abort_if($terminal === null, 403, 'Your account is not linked to a terminal.');
 
-        $reservation->loadMissing('trip');
+        $reservation->loadMissing(['trip.destinationRecord', 'trip.operatingDays', 'user']);
         abort_if($reservation->trip === null || $reservation->trip->stop_id !== $terminal->id, 404);
 
         $validated = $request->validate([

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Role;
 use App\Models\Stop;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -26,11 +27,13 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->name(),
+            'role_id' => Role::idFor(Role::STUDENT),
+            'first_name' => fake()->firstName(),
+            'middle_initial' => null,
+            'last_name' => fake()->lastName(),
             'email' => null,
             'phone' => fake()->unique()->numerify('09#########'),
             'password' => static::$password ??= Hash::make('password'),
-            'role' => 'student',
             'is_active' => true,
             'remember_token' => Str::random(10),
         ];
@@ -39,18 +42,18 @@ class UserFactory extends Factory
     /**
      * Indicate that the user is a terminal operator linked to a terminal.
      */
-    public function operator(): static
+    public function operator(Stop|int|null $terminal = null): static
     {
-        return $this->state(function (array $attributes) {
-            $terminal = Stop::factory()->create();
+        $stopId = $terminal instanceof Stop ? $terminal->id : $terminal;
 
-            return [
-                'email' => fake()->unique()->safeEmail(),
-                'phone' => fake()->unique()->numerify('09#########'),
-                'role' => 'operator',
-                'terminal_id' => $terminal->id,
-                'is_active' => true,
-            ];
+        return $this->state(fn (array $attributes) => [
+            'role_id' => Role::idFor(Role::OPERATOR),
+            'email' => fake()->unique()->safeEmail(),
+            'phone' => fake()->unique()->numerify('09#########'),
+            'is_active' => true,
+        ])->afterCreating(function (User $user) use ($stopId) {
+            $resolvedStopId = $stopId ?? Stop::factory()->create()->id;
+            $user->assignTerminal($resolvedStopId);
         });
     }
 
@@ -60,10 +63,9 @@ class UserFactory extends Factory
     public function superAdmin(): static
     {
         return $this->state(fn (array $attributes) => [
+            'role_id' => Role::idFor(Role::SUPER_ADMIN),
             'email' => fake()->unique()->safeEmail(),
             'phone' => null,
-            'role' => 'super_admin',
-            'terminal_id' => null,
             'is_active' => true,
         ]);
     }

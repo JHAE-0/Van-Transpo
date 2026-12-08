@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Destination;
 use App\Models\Stop;
 use App\Models\Trip;
 use App\Models\User;
@@ -43,8 +44,10 @@ class OperatorTripCapacityTest extends TestCase
             ]));
 
             $response->assertRedirect(route('operator.trips.index'));
+            $destinationId = Destination::where('name', $destination)->value('id');
+            $this->assertNotNull($destinationId);
             $this->assertDatabaseHas('trips', [
-                'destination' => $destination,
+                'destination_id' => $destinationId,
                 'capacity' => $capacity,
                 'stop_id' => $operator->terminal_id,
             ]);
@@ -64,7 +67,7 @@ class OperatorTripCapacityTest extends TestCase
             ]));
 
             $response->assertSessionHasErrors('capacity');
-            $this->assertDatabaseMissing('trips', ['destination' => $destination]);
+            $this->assertDatabaseMissing('destinations', ['name' => $destination]);
         }
     }
 
@@ -73,13 +76,13 @@ class OperatorTripCapacityTest extends TestCase
         $operator = User::factory()->operator()->create();
         $trip = Trip::create([
             'stop_id' => $operator->terminal_id,
-            'destination' => 'Capacity Update Trip',
+            'destination_id' => Destination::resolveId('Capacity Update Trip'),
             'departure_time' => '08:00:00',
             'fare' => 50,
             'capacity' => 13,
-            'days_of_week' => [1, 2, 3, 4, 5],
             'is_active' => true,
         ]);
+        $trip->syncOperatingDays([1, 2, 3, 4, 5]);
 
         $invalidResponse = $this->actingAs($operator)->put(route('operator.trips.update', $trip), $this->tripPayload([
             'destination' => $trip->destination,

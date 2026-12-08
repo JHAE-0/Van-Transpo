@@ -1,69 +1,162 @@
+
+-- 1. Lookup Tables
+CREATE TABLE roles (
+  id   SERIAL,
+  name TEXT NOT NULL,
+
+  CONSTRAINT pk_roles PRIMARY KEY (id),
+  CONSTRAINT uq_roles_name UNIQUE (name),
+  CONSTRAINT chk_roles_name CHECK (name IN ('student', 'operator', 'super_admin'))
+);
+
+INSERT INTO roles (id, name) VALUES
+  (1, 'student'),
+  (2, 'operator'),
+  (3, 'super_admin')
+ON CONFLICT (name) DO NOTHING;
+
+SELECT setval(pg_get_serial_sequence('roles', 'id'), COALESCE((SELECT MAX(id) FROM roles), 1));
+
+CREATE TABLE days_of_week (
+  id       SMALLINT,
+  day_name TEXT NOT NULL,
+
+  CONSTRAINT pk_days_of_week PRIMARY KEY (id),
+  CONSTRAINT uq_days_of_week_name UNIQUE (day_name),
+  CONSTRAINT chk_days_of_week_id CHECK (id BETWEEN 1 AND 7)
+);
+
+INSERT INTO days_of_week (id, day_name) VALUES
+  (1, 'Monday'),
+  (2, 'Tuesday'),
+  (3, 'Wednesday'),
+  (4, 'Thursday'),
+  (5, 'Friday'),
+  (6, 'Saturday'),
+  (7, 'Sunday')
+ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE destinations (
+  id   SERIAL,
+  name TEXT NOT NULL,
+
+  CONSTRAINT pk_destinations PRIMARY KEY (id),
+  CONSTRAINT uq_destinations_name UNIQUE (name)
+);
+
+-- 2. Core Entities
 CREATE TABLE stops (
-  id          SERIAL PRIMARY KEY,
+  id          SERIAL,
   name        TEXT NOT NULL,
   description TEXT,
   latitude    NUMERIC(9, 6) NOT NULL,
   longitude   NUMERIC(9, 6) NOT NULL,
   created_at  TIMESTAMP(0) NOT NULL DEFAULT NOW(),
-  updated_at  TIMESTAMP(0) NOT NULL DEFAULT NOW()
-);
+  updated_at  TIMESTAMP(0) NOT NULL DEFAULT NOW(),
 
-CREATE TABLE trips (
-  id             SERIAL PRIMARY KEY,
-  stop_id        INTEGER NOT NULL REFERENCES stops (id) ON DELETE CASCADE,
-  destination    TEXT NOT NULL,
-  departure_time TIME(0) NOT NULL,
-  fare           NUMERIC(8, 2) NOT NULL,
-  capacity       INTEGER NOT NULL CHECK (capacity IN (12, 13)),
-  days_of_week   JSONB NOT NULL DEFAULT '[1,2,3,4,5,6,7]',
-  is_active      BOOLEAN NOT NULL DEFAULT TRUE,
-  created_at     TIMESTAMP(0) NOT NULL DEFAULT NOW(),
-  updated_at     TIMESTAMP(0) NOT NULL DEFAULT NOW()
+  CONSTRAINT pk_stops PRIMARY KEY (id),
+  CONSTRAINT uq_stops_name UNIQUE (name)
 );
-
-CREATE INDEX trips_stop_id_idx ON trips (stop_id);
-CREATE INDEX trips_destination_idx ON trips (destination);
 
 CREATE TABLE users (
-  id             SERIAL PRIMARY KEY,
-  name           TEXT NOT NULL,
-  email          TEXT UNIQUE,
+  id             SERIAL,
+  role_id        INTEGER NOT NULL,
+  first_name     TEXT NOT NULL,
+  middle_initial VARCHAR(5),
+  last_name      TEXT NOT NULL,
+  email          TEXT,
   phone          TEXT,
   password       TEXT NOT NULL,
-  role           TEXT NOT NULL DEFAULT 'student'
-                 CHECK (role IN ('student', 'operator', 'super_admin')),
-  terminal_id    INTEGER REFERENCES stops (id) ON DELETE SET NULL,
   is_active      BOOLEAN NOT NULL DEFAULT TRUE,
   remember_token TEXT,
   created_at     TIMESTAMP(0) NOT NULL DEFAULT NOW(),
   updated_at     TIMESTAMP(0) NOT NULL DEFAULT NOW(),
-  CONSTRAINT users_staff_phone_not_required
-    CHECK (role = 'super_admin' OR phone IS NOT NULL),
-  CONSTRAINT users_operator_requires_terminal
-    CHECK (role <> 'operator' OR terminal_id IS NOT NULL)
+
+  CONSTRAINT pk_users PRIMARY KEY (id),
+  CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles (id),
+  CONSTRAINT uq_users_email UNIQUE (email),
+  CONSTRAINT uq_users_role_phone UNIQUE (role_id, phone)
 );
 
-CREATE UNIQUE INDEX users_phone_unique
-  ON users (phone)
-  WHERE phone IS NOT NULL AND phone <> '09*********';
+CREATE INDEX users_role_id_idx ON users (role_id);
 
-CREATE INDEX users_terminal_id_idx ON users (terminal_id);
+CREATE TABLE operator_terminals (
+  user_id     INTEGER NOT NULL,
+  stop_id     INTEGER NOT NULL,
+  assigned_at TIMESTAMP(0) NOT NULL DEFAULT NOW(),
 
-CREATE TABLE reservations (
-  id             SERIAL PRIMARY KEY,
-  trip_id        INTEGER NOT NULL REFERENCES trips (id) ON DELETE CASCADE,
-  user_id        INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-  travel_date    DATE NOT NULL,
-  name           TEXT NOT NULL,
-  contact_number TEXT NOT NULL,
-  code           TEXT NOT NULL UNIQUE,
-  status         TEXT NOT NULL DEFAULT 'active'
-                 CHECK (status IN ('active', 'cancelled', 'no_show')),
-  seat_number    INTEGER,
+  CONSTRAINT pk_operator_terminals PRIMARY KEY (user_id),
+  CONSTRAINT fk_operator_terminals_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_operator_terminals_stop FOREIGN KEY (stop_id) REFERENCES stops (id) ON DELETE CASCADE
+);
+
+CREATE INDEX operator_terminals_stop_id_idx ON operator_terminals (stop_id);
+
+CREATE TABLE operator_requests (
+  id          SERIAL,
+  user_id     INTEGER NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'pending',
+  reviewed_by INTEGER,
+  reviewed_at TIMESTAMP(0),
+  created_at  TIMESTAMP(0) NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMP(0) NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT pk_operator_requests PRIMARY KEY (id),
+  CONSTRAINT uq_operator_requests_user UNIQUE (user_id),
+  CONSTRAINT fk_operator_requests_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_operator_requests_reviewer FOREIGN KEY (reviewed_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT chk_operator_requests_status CHECK (status IN ('pending', 'approved', 'rejected'))
+);
+
+CREATE INDEX operator_requests_status_idx ON operator_requests (status);
+
+CREATE TABLE trips (
+  id             SERIAL,
+  stop_id        INTEGER NOT NULL,
+  destination_id INTEGER NOT NULL,
+  departure_time TIME(0) NOT NULL,
+  fare           NUMERIC(8, 2) NOT NULL,
+  capacity       INTEGER NOT NULL,
+  is_active      BOOLEAN NOT NULL DEFAULT TRUE,
   created_at     TIMESTAMP(0) NOT NULL DEFAULT NOW(),
   updated_at     TIMESTAMP(0) NOT NULL DEFAULT NOW(),
-  CONSTRAINT reservations_active_requires_seat
-    CHECK (status <> 'active' OR seat_number IS NOT NULL)
+
+  CONSTRAINT pk_trips PRIMARY KEY (id),
+  CONSTRAINT fk_trips_stop FOREIGN KEY (stop_id) REFERENCES stops (id) ON DELETE CASCADE,
+  CONSTRAINT fk_trips_destination FOREIGN KEY (destination_id) REFERENCES destinations (id),
+  CONSTRAINT chk_trips_fare CHECK (fare >= 0),
+  CONSTRAINT chk_trips_capacity CHECK (capacity IN (12, 13))
+);
+
+CREATE INDEX trips_stop_id_idx ON trips (stop_id);
+CREATE INDEX trips_destination_id_idx ON trips (destination_id);
+
+CREATE TABLE trip_operating_days (
+  trip_id INTEGER NOT NULL,
+  day_id  SMALLINT NOT NULL,
+
+  CONSTRAINT pk_trip_operating_days PRIMARY KEY (trip_id, day_id),
+  CONSTRAINT fk_trip_operating_days_trip FOREIGN KEY (trip_id) REFERENCES trips (id) ON DELETE CASCADE,
+  CONSTRAINT fk_trip_operating_days_day FOREIGN KEY (day_id) REFERENCES days_of_week (id) ON DELETE CASCADE
+);
+
+CREATE TABLE reservations (
+  id          SERIAL,
+  trip_id     INTEGER NOT NULL,
+  user_id     INTEGER NOT NULL,
+  travel_date DATE NOT NULL,
+  seat_number INTEGER,
+  code        TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'active',
+  created_at  TIMESTAMP(0) NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMP(0) NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT pk_reservations PRIMARY KEY (id),
+  CONSTRAINT fk_reservations_trip FOREIGN KEY (trip_id) REFERENCES trips (id) ON DELETE CASCADE,
+  CONSTRAINT fk_reservations_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT uq_reservations_code UNIQUE (code),
+  CONSTRAINT chk_reservations_status CHECK (status IN ('active', 'cancelled', 'no_show')),
+  CONSTRAINT chk_reservations_active_seat CHECK (status <> 'active' OR seat_number IS NOT NULL)
 );
 
 CREATE INDEX reservations_trip_date_status_idx
@@ -72,20 +165,15 @@ CREATE INDEX reservations_trip_date_status_idx
 CREATE INDEX reservations_user_id_idx
   ON reservations (user_id);
 
--- One active reservation per contact number per trip per date
-CREATE UNIQUE INDEX reservations_one_active_per_contact
-  ON reservations (trip_id, travel_date, contact_number)
-  WHERE status = 'active';
-
 -- One active reservation per user per trip per date
 CREATE UNIQUE INDEX reservations_one_active_per_user
   ON reservations (trip_id, travel_date, user_id)
-  WHERE status = 'active' AND user_id IS NOT NULL;
+  WHERE status = 'active';
 
 -- One active reservation per user per travel date across all trips
 CREATE UNIQUE INDEX reservations_one_active_per_user_date
   ON reservations (user_id, travel_date)
-  WHERE status = 'active' AND user_id IS NOT NULL;
+  WHERE status = 'active';
 
 -- Two active bookings cannot hold the same seat on the same trip and date
 CREATE UNIQUE INDEX reservations_unique_active_seat
@@ -128,26 +216,26 @@ CREATE TABLE cache_locks (
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE activity_logs (
-  id            BIGSERIAL PRIMARY KEY,
-  actor_id      INTEGER NULL,
-  actor_name    TEXT NULL,
-  actor_email   TEXT NULL,
-  actor_role    TEXT NULL,
-  terminal_id   INTEGER NULL,
-  terminal_name TEXT NULL,
-  action        TEXT NOT NULL,
-  description   TEXT NOT NULL,
-  method        VARCHAR(10) NOT NULL DEFAULT 'GET',
-  path          TEXT NOT NULL DEFAULT '/',
-  ip_address    VARCHAR(45) NULL,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id          BIGSERIAL,
+  actor_id    INTEGER,
+  terminal_id INTEGER,
+  action      TEXT NOT NULL,
+  description TEXT NOT NULL,
+  method      VARCHAR(10) NOT NULL DEFAULT 'GET',
+  path        TEXT NOT NULL DEFAULT '/',
+  ip_address  VARCHAR(45),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT pk_activity_logs PRIMARY KEY (id),
+  CONSTRAINT fk_activity_logs_actor FOREIGN KEY (actor_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_activity_logs_terminal FOREIGN KEY (terminal_id) REFERENCES stops (id) ON DELETE SET NULL
 );
 
 CREATE INDEX activity_logs_created_at_idx
   ON activity_logs (created_at);
 
-CREATE INDEX activity_logs_actor_role_idx
-  ON activity_logs (actor_role);
+CREATE INDEX activity_logs_actor_id_idx
+  ON activity_logs (actor_id);
 
 CREATE INDEX activity_logs_terminal_id_idx
   ON activity_logs (terminal_id);

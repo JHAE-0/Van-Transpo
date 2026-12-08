@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Destination;
 use App\Models\Reservation;
 use App\Models\Stop;
 use App\Models\Trip;
@@ -30,23 +31,23 @@ class OneReservationPerDateTest extends TestCase
 
         $tripA = Trip::create([
             'stop_id' => $stop->id,
-            'destination' => 'Lucena Grand Terminal',
+            'destination_id' => Destination::resolveId('Lucena Grand Terminal'),
             'departure_time' => $departureTimeA,
             'fare' => 95.00,
             'capacity' => 13,
-            'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
             'is_active' => true,
         ]);
+        $tripA->syncOperatingDays([1, 2, 3, 4, 5, 6, 7]);
 
         $tripB = Trip::create([
             'stop_id' => $stop->id,
-            'destination' => 'Gumaca Proper',
+            'destination_id' => Destination::resolveId('Gumaca Proper'),
             'departure_time' => $departureTimeB,
             'fare' => 45.00,
             'capacity' => 12,
-            'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
             'is_active' => true,
         ]);
+        $tripB->syncOperatingDays([1, 2, 3, 4, 5, 6, 7]);
 
         return [$stop, $tripA, $tripB];
     }
@@ -145,8 +146,6 @@ class OneReservationPerDateTest extends TestCase
             'trip_id' => $tripA->id,
             'user_id' => $noShowStudent->id,
             'travel_date' => $todayStr,
-            'name' => $noShowStudent->name,
-            'contact_number' => $noShowStudent->phone,
             'code' => 'NOSHW1',
             'status' => 'no_show',
             'seat_number' => 1,
@@ -170,8 +169,6 @@ class OneReservationPerDateTest extends TestCase
             'trip_id' => $tripA->id,
             'user_id' => $student->id,
             'travel_date' => $todayStr,
-            'name' => $student->name,
-            'contact_number' => $student->phone,
             'code' => 'DEPART',
             'status' => 'active',
             'seat_number' => 1,
@@ -209,8 +206,6 @@ class OneReservationPerDateTest extends TestCase
             'trip_id' => $tripA->id,
             'user_id' => $student->id,
             'travel_date' => $todayStr,
-            'name' => $student->name,
-            'contact_number' => $student->phone,
             'code' => 'TODAY1',
             'status' => 'active',
             'seat_number' => 1,
@@ -272,15 +267,13 @@ class OneReservationPerDateTest extends TestCase
         $todayStr = now()->setTimezone('Asia/Manila')->toDateString();
 
         [$stop, $tripA, $tripB] = $this->createStopWithTwoTrips();
-        $operator = User::factory()->operator()->create(['terminal_id' => $stop->id]);
+        $operator = User::factory()->operator($stop)->create();
         $student = User::factory()->create();
 
         $cancelled = Reservation::create([
             'trip_id' => $tripA->id,
             'user_id' => $student->id,
             'travel_date' => $todayStr,
-            'name' => $student->name,
-            'contact_number' => $student->phone,
             'code' => 'CANC11',
             'status' => 'cancelled',
             'seat_number' => 1,
@@ -290,8 +283,6 @@ class OneReservationPerDateTest extends TestCase
             'trip_id' => $tripB->id,
             'user_id' => $student->id,
             'travel_date' => $todayStr,
-            'name' => $student->name,
-            'contact_number' => $student->phone,
             'code' => 'ACTV22',
             'status' => 'active',
             'seat_number' => 2,

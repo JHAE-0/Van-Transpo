@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\OperatorRequest;
+use App\Models\Role;
 use App\Models\Stop;
 use App\Models\Trip;
 use App\Models\User;
@@ -76,27 +78,32 @@ class ActivityLogsTest extends TestCase
         $owner = User::factory()->superAdmin()->create([
             'password' => 'password123',
         ]);
-        $terminal = Stop::factory()->create(['name' => 'Audit Terminal']);
+        Stop::factory()->create(['name' => 'Audit Terminal']);
+
+        $pendingOperator = User::create([
+            'role_id' => Role::idFor(Role::OPERATOR),
+            'first_name' => 'Audited',
+            'middle_initial' => null,
+            'last_name' => 'Operator',
+            'email' => 'audited.operator@example.com',
+            'phone' => '09171234500',
+            'password' => 'password123',
+            'is_active' => false,
+        ]);
+        OperatorRequest::create([
+            'user_id' => $pendingOperator->id,
+            'status' => OperatorRequest::STATUS_PENDING,
+        ]);
 
         $this->post(route('system.login.post'), [
             'email' => $owner->email,
             'password' => 'password123',
         ])->assertRedirect(route('system.operators.index'));
 
-        $this->actingAs($owner)->post(route('system.operators.store'), [
-            'first_name' => 'Audited',
-            'last_name' => 'Operator',
-            'email' => 'audited.operator@example.com',
-            'phone' => '09171234500',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
-            'terminal_mode' => 'existing',
-            'terminal_id' => $terminal->id,
-        ])->assertRedirect(route('system.operators.index'));
+        $this->actingAs($owner)->post(route('system.operators.approve', $pendingOperator))
+            ->assertRedirect();
 
-        $createdOperator = User::where('email', 'audited.operator@example.com')->firstOrFail();
-
-        $this->actingAs($owner)->patch(route('system.operators.update_phone', $createdOperator), [
+        $this->actingAs($owner)->patch(route('system.operators.update_phone', $pendingOperator), [
             'phone' => '09171234599',
         ])->assertRedirect();
 
@@ -105,7 +112,7 @@ class ActivityLogsTest extends TestCase
         $logsResponse = $this->actingAs($owner)->get('/system/logs');
         $logsResponse->assertOk()
             ->assertSee('Signed in to System Console')
-            ->assertSee("Created terminal operator 'Audited Operator' (audited.operator@example.com)")
+            ->assertSee("Approved terminal operator 'Audited Operator'")
             ->assertSee("Updated contact number for terminal operator 'Audited Operator' to 09171234599")
             ->assertSee('Signed out of System Console');
     }
@@ -132,7 +139,7 @@ class ActivityLogsTest extends TestCase
             'is_active' => 1,
         ])->assertRedirect(route('operator.trips.index'));
 
-        $trip = Trip::where('destination', 'Audited Destination')->firstOrFail();
+        $trip = Trip::whereHas('destinationRecord', fn ($q) => $q->where('name', 'Audited Destination'))->firstOrFail();
 
         $this->actingAs($operatorA)->delete(route('operator.trips.destroy', $trip))
             ->assertRedirect(route('operator.trips.index'));

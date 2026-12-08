@@ -20,19 +20,10 @@ class ActivityLogService
         ?string $ipAddress = null
     ): void {
         $resolvedTerminalId = $terminalId ?? $actor->terminal_id;
-        $resolvedTerminalName = $terminalName;
-
-        if ($resolvedTerminalName === null && $resolvedTerminalId !== null && $actor->relationLoaded('terminal')) {
-            $resolvedTerminalName = $actor->terminal?->name;
-        }
 
         ActivityLog::create([
             'actor_id' => $actor->id,
-            'actor_name' => $actor->name,
-            'actor_email' => $actor->email,
-            'actor_role' => $actor->role,
             'terminal_id' => $resolvedTerminalId,
-            'terminal_name' => $resolvedTerminalName,
             'action' => $action,
             'description' => $description,
             'method' => strtoupper($method),
@@ -57,11 +48,15 @@ class ActivityLogService
         $needle = trim($search);
 
         $logs = ActivityLog::query()
-            ->when($actorRole !== null && $actorRole !== '', fn ($query) => $query->where('actor_role', $actorRole))
-            ->when($terminalId !== null, fn ($query) => $query->where('terminal_id', $terminalId))
-            ->when($activityType === 'changes', fn ($query) => $query->where('method', '!=', 'GET'))
-            ->when($activityType === 'views', fn ($query) => $query->where('method', 'GET'))
-            ->when($needle !== '', fn ($query) => $this->applySearch($query, $needle))
+            ->with(['actor.roleRecord', 'terminal'])
+            ->when(
+                $actorRole !== null && $actorRole !== '',
+                fn (Builder $query) => $query->whereHas('actor.roleRecord', fn (Builder $roleQuery) => $roleQuery->where('name', $actorRole))
+            )
+            ->when($terminalId !== null, fn (Builder $query) => $query->where('terminal_id', $terminalId))
+            ->when($activityType === 'changes', fn (Builder $query) => $query->where('method', '!=', 'GET'))
+            ->when($activityType === 'views', fn (Builder $query) => $query->where('method', 'GET'))
+            ->when($needle !== '', fn (Builder $query) => $this->applySearch($query, $needle))
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit($limit)
@@ -70,11 +65,11 @@ class ActivityLogService
         return $logs->map(fn (ActivityLog $log) => [
             'id' => $log->id,
             'actor_id' => $log->actor_id,
-            'actor_name' => $log->actor_name,
-            'actor_email' => $log->actor_email,
-            'actor_role' => $log->actor_role,
+            'actor_name' => $log->actor?->name,
+            'actor_email' => $log->actor?->email,
+            'actor_role' => $log->actor?->role,
             'terminal_id' => $log->terminal_id,
-            'terminal_name' => $log->terminal_name,
+            'terminal_name' => $log->terminal?->name,
             'action' => $log->action,
             'description' => $log->description,
             'method' => $log->method,
@@ -93,12 +88,22 @@ class ActivityLogService
     {
         $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $needle).'%';
 
-        $columns = ['actor_name', 'actor_email', 'terminal_name', 'action', 'description', 'path'];
-
-        $query->where(function ($query) use ($columns, $pattern) {
-            foreach ($columns as $column) {
+        $query->where(function (Builder $query) use ($pattern) {
+            foreach (['action', 'description', 'path'] as $column) {
                 $query->orWhereRaw("{$column} ILIKE ?", [$pattern]);
             }
+
+            $query->orWhereHas('actor', function (Builder $actorQuery) use ($pattern) {
+                $actorQuery->where(function (Builder $inner) use ($pattern) {
+                    $inner->whereRaw('first_name ILIKE ?', [$pattern])
+                        ->orWhereRaw('last_name ILIKE ?', [$pattern])
+                        ->orWhereRaw('email ILIKE ?', [$pattern]);
+                });
+            });
+
+            $query->orWhereHas('terminal', function (Builder $terminalQuery) use ($pattern) {
+                $terminalQuery->whereRaw('name ILIKE ?', [$pattern]);
+            });
         });
     }
 }

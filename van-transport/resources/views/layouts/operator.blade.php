@@ -22,20 +22,22 @@
                         <span>Terminal Operator</span>
                     </a>
 
-                    <nav class="hidden md:flex items-center space-x-4">
-                        <a href="{{ route('operator.dashboard') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{ request()->routeIs('operator.dashboard') ? 'bg-slate-800 text-amber-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }} transition">
-                            Dashboard
-                        </a>
-                        <a href="{{ route('operator.trips.index') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{ request()->routeIs('operator.trips.*') ? 'bg-slate-800 text-amber-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }} transition">
-                            Trips &amp; Schedules
-                        </a>
-                        <a href="{{ route('operator.reservations.index') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{ request()->routeIs('operator.reservations.*') ? 'bg-slate-800 text-amber-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }} transition">
-                            Boarding Lists
-                        </a>
-                        <a href="{{ route('operator.terminal.edit') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{ request()->routeIs('operator.terminal.*') ? 'bg-slate-800 text-amber-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }} transition">
-                            My Terminal
-                        </a>
-                    </nav>
+                    @if (Auth::user()->terminal_id)
+                        <nav class="hidden md:flex items-center space-x-4">
+                            <a href="{{ route('operator.dashboard') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{ request()->routeIs('operator.dashboard') ? 'bg-slate-800 text-amber-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }} transition">
+                                Dashboard
+                            </a>
+                            <a href="{{ route('operator.trips.index') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{ request()->routeIs('operator.trips.*') ? 'bg-slate-800 text-amber-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }} transition">
+                                Trips &amp; Schedules
+                            </a>
+                            <a href="{{ route('operator.reservations.index') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{ request()->routeIs('operator.reservations.*') ? 'bg-slate-800 text-amber-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }} transition">
+                                Boarding Lists
+                            </a>
+                            <a href="{{ route('operator.terminal.edit') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{ request()->routeIs('operator.terminal.*') ? 'bg-slate-800 text-amber-400' : 'text-slate-300 hover:text-white hover:bg-slate-800/60' }} transition">
+                                My Terminal
+                            </a>
+                        </nav>
+                    @endif
                 </div>
 
                 <div class="flex items-center space-x-3">
@@ -60,23 +62,25 @@
             </div>
         </div>
 
-        <!-- Mobile navigation bar -->
-        <nav aria-label="Mobile navigation" class="md:hidden border-t border-slate-800 bg-slate-900">
-            <div class="max-w-7xl mx-auto px-2 py-1.5 flex items-center justify-around gap-1 overflow-x-auto">
-                <a href="{{ route('operator.dashboard') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('operator.dashboard') ? 'bg-slate-800 text-amber-400 font-semibold' : 'font-medium text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-                    Dashboard
-                </a>
-                <a href="{{ route('operator.trips.index') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('operator.trips.*') ? 'bg-slate-800 text-amber-400 font-semibold' : 'font-medium text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-                    Trips &amp; Schedules
-                </a>
-                <a href="{{ route('operator.reservations.index') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('operator.reservations.*') ? 'bg-slate-800 text-amber-400 font-semibold' : 'font-medium text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-                    Boarding Lists
-                </a>
-                <a href="{{ route('operator.terminal.edit') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('operator.terminal.*') ? 'bg-slate-800 text-amber-400 font-semibold' : 'font-medium text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-                    My Terminal
-                </a>
-            </div>
-        </nav>
+        @if (Auth::user()->terminal_id)
+            <!-- Mobile navigation bar -->
+            <nav aria-label="Mobile navigation" class="md:hidden border-t border-slate-800 bg-slate-900">
+                <div class="max-w-7xl mx-auto px-2 py-1.5 flex items-center justify-around gap-1 overflow-x-auto">
+                    <a href="{{ route('operator.dashboard') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('operator.dashboard') ? 'bg-slate-800 text-amber-400 font-semibold' : 'font-medium text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+                        Dashboard
+                    </a>
+                    <a href="{{ route('operator.trips.index') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('operator.trips.*') ? 'bg-slate-800 text-amber-400 font-semibold' : 'font-medium text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+                        Trips &amp; Schedules
+                    </a>
+                    <a href="{{ route('operator.reservations.index') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('operator.reservations.*') ? 'bg-slate-800 text-amber-400 font-semibold' : 'font-medium text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+                        Boarding Lists
+                    </a>
+                    <a href="{{ route('operator.terminal.edit') }}" class="px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap transition {{ request()->routeIs('operator.terminal.*') ? 'bg-slate-800 text-amber-400 font-semibold' : 'font-medium text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+                        My Terminal
+                    </a>
+                </div>
+            </nav>
+        @endif
     </header>
 
     <!-- Main Content Body -->

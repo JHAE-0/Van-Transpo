@@ -34,9 +34,8 @@ class OverbookingPreventionTest extends TestCase
         for ($i = 0; $i < $seatsNeeded; $i++) {
             Reservation::create([
                 'trip_id' => $trip->id,
+                'user_id' => User::factory()->create()->id,
                 'travel_date' => $dateStr,
-                'name' => "Cap Filler {$i}",
-                'contact_number' => '0999000'.str_pad((string) $i, 4, '0', STR_PAD_LEFT),
                 'code' => 'OVR'.str_pad((string) $i, 3, 'A', STR_PAD_LEFT),
                 'status' => 'active',
                 'seat_number' => $this->availableSeatNumber($trip, $dateStr),

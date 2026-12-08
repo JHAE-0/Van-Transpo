@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\ActivityLogService;
 use Illuminate\Http\RedirectResponse;
@@ -38,7 +39,7 @@ class AuthController extends Controller
         if (! Auth::attempt([
             'email' => strtolower(trim($credentials['email'])),
             'password' => $credentials['password'],
-            'role' => 'super_admin',
+            'role_id' => Role::idFor(Role::SUPER_ADMIN),
             'is_active' => true,
         ], $remember)) {
             throw ValidationException::withMessages([

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Reservation;
+use App\Models\Role;
 use App\Models\Trip;
 use App\Models\User;
 use App\Services\TextBeeSmsService;
@@ -88,7 +89,7 @@ class ReservationController extends Controller
             ->map(fn ($seat) => (int) $seat)
             ->all();
 
-        $trip->load('stop');
+        $trip->load(['stop', 'destinationRecord', 'operatingDays']);
 
         return view('reservations.reserve', [
             'trip' => $trip,
@@ -130,17 +131,14 @@ class ReservationController extends Controller
             return back()->withInput()->with('error', "Travel date must be between {$today->format('M j')} and {$maxDate->format('M j, Y')}.");
         }
 
-        $normalizedContact = User::normalizePhone($user->phone);
-        $passengerName = $user->name;
-
         try {
-            $reservation = DB::transaction(function () use ($trip, $user, $travelDate, $travelDateStr, $normalizedContact, $passengerName, $seatNumber) {
+            $reservation = DB::transaction(function () use ($trip, $user, $travelDate, $travelDateStr, $seatNumber) {
                 // Lock the student row first so concurrent bookings across different trips serialize cleanly.
                 User::where('id', $user->id)->lockForUpdate()->firstOrFail();
 
                 // Lock the trip row to serialize concurrent reservations for this trip
                 /** @var Trip $lockedTrip */
-                $lockedTrip = Trip::where('id', $trip->id)->lockForUpdate()->firstOrFail();
+                $lockedTrip = Trip::with(['destinationRecord', 'operatingDays'])->where('id', $trip->id)->lockForUpdate()->firstOrFail();
 
                 if (! $lockedTrip->is_active) {
                     throw new \DomainException('This trip schedule is currently inactive.');
@@ -167,7 +165,7 @@ class ReservationController extends Controller
 
                 // Expired bookings for the date no longer block rebooking; release them first
                 // so the one-active-per-user-per-date unique index allows the new reservation.
-                $activeReservationsForDate = Reservation::with('trip')
+                $activeReservationsForDate = Reservation::with(['trip.destinationRecord'])
                     ->where('user_id', $user->id)
                     ->where('travel_date', $travelDateStr)
                     ->where('status', 'active')
@@ -218,8 +216,6 @@ class ReservationController extends Controller
                     'trip_id' => $lockedTrip->id,
                     'user_id' => $user->id,
                     'travel_date' => $travelDateStr,
-                    'name' => $passengerName,
-                    'contact_number' => $normalizedContact,
                     'code' => $code,
                     'status' => 'active',
                     'seat_number' => $seatNumber,
@@ -243,7 +239,8 @@ class ReservationController extends Controller
             return back()->withInput()->with('error', 'A reservation error occurred. Please try again.');
         }
 
-        $trip->load('stop');
+        $reservation->setRelation('user', $user);
+        $trip->load(['stop', 'destinationRecord']);
 
         $receiptData = $this->buildReceiptData($reservation);
         $smsSent = $this->sendReceiptSms($reservation, $receiptData);
@@ -300,7 +297,7 @@ class ReservationController extends Controller
     {
         $user = $request->user();
 
-        $reservations = Reservation::with(['trip.stop'])
+        $reservations = Reservation::with(['user', 'trip.stop', 'trip.destinationRecord'])
             ->where('user_id', $user->id)
             ->orderBy('travel_date')
             ->get();
@@ -388,17 +385,18 @@ class ReservationController extends Controller
      */
     private function buildReceiptData(Reservation $reservation): array
     {
-        $reservation->loadMissing(['trip.stop']);
+        $reservation->loadMissing(['user', 'trip.stop', 'trip.destinationRecord']);
         $trip = $reservation->trip;
         $stop = $trip?->stop;
 
         $operatorContacts = [];
         if ($stop) {
             $operatorContacts = $stop->operators()
-                ->where('role', 'operator')
-                ->where('is_active', true)
-                ->orderBy('name')
-                ->get(['id', 'name', 'phone'])
+                ->forRole(Role::OPERATOR)
+                ->where('users.is_active', true)
+                ->orderBy('users.first_name')
+                ->orderBy('users.last_name')
+                ->get(['users.id', 'users.first_name', 'users.middle_initial', 'users.last_name', 'users.phone'])
                 ->map(fn (User $operator) => [
                     'name' => $operator->name,
                     'phone' => filled($operator->phone) ? $operator->phone : '09*********',

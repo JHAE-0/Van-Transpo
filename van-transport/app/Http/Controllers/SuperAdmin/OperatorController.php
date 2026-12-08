@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\OperatorRequest;
+use App\Models\Role;
 use App\Models\Stop;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -15,88 +17,109 @@ class OperatorController extends Controller
 {
     public function index(): View
     {
-        $operators = User::with('terminal')
-            ->where('role', 'operator')
-            ->orderBy('name')
+        $allOperators = User::with(['terminal', 'operatorRequest.reviewer', 'roleRecord'])
+            ->forRole(Role::OPERATOR)
+            ->orderBy('first_name')
+            ->orderBy('last_name')
             ->get();
 
-        return view('system.operators.index', [
-            'operators' => $operators,
-        ]);
-    }
+        $pendingRequests = $allOperators
+            ->filter(fn (User $operator) => $operator->operatorRequest?->isPending())
+            ->sortByDesc(fn (User $operator) => $operator->created_at?->timestamp ?? 0)
+            ->values();
 
-    public function create(): View
-    {
+        $rejectedRequests = $allOperators
+            ->filter(fn (User $operator) => $operator->operatorRequest?->isRejected())
+            ->sortByDesc(fn (User $operator) => $operator->operatorRequest?->reviewed_at?->timestamp ?? 0)
+            ->values();
+
+        $operators = $allOperators
+            ->filter(fn (User $operator) => ! $operator->operatorRequest || $operator->operatorRequest->isApproved())
+            ->values();
+
         $terminals = Stop::orderBy('name')->get();
 
-        return view('system.operators.create', [
+        return view('system.operators.index', [
+            'pendingRequests' => $pendingRequests,
+            'rejectedRequests' => $rejectedRequests,
+            'operators' => $operators,
             'terminals' => $terminals,
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function approve(Request $request, User $operator): RedirectResponse
     {
-        $request->merge([
-            'phone' => User::normalizePhone((string) $request->input('phone')),
-        ]);
+        $this->ensureOperator($operator);
 
-        $validated = $request->validate([
-            'first_name' => ['required', 'string', 'max:80'],
-            'middle_initial' => ['nullable', 'string', 'max:5', 'regex:/^[A-Za-z]+\.?$/'],
-            'last_name' => ['required', 'string', 'max:80'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'phone' => ['required', 'string', 'regex:/^09\d{9}$/', 'unique:users,phone'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
-            'terminal_mode' => ['required', 'in:existing,new'],
-            'terminal_id' => ['nullable', 'required_if:terminal_mode,existing', 'integer', 'exists:stops,id'],
-            'terminal_name' => ['nullable', 'required_if:terminal_mode,new', 'string', 'max:255', 'unique:stops,name'],
-            'terminal_description' => ['nullable', 'string', 'max:1000'],
-            'terminal_latitude' => ['nullable', 'required_if:terminal_mode,new', 'numeric', 'between:-90,90'],
-            'terminal_longitude' => ['nullable', 'required_if:terminal_mode,new', 'numeric', 'between:-180,180'],
-        ], [
-            'middle_initial.regex' => 'Middle initial must contain letters only (e.g. R).',
-            'phone.regex' => 'Enter a valid Philippine mobile number (e.g. 09123456789).',
-            'phone.unique' => 'An account with this mobile number already exists.',
-        ]);
+        $operatorRequest = $operator->operatorRequest;
+        if (! $operatorRequest || ! $operatorRequest->isPending()) {
+            return back()->with('error', 'This operator request is no longer pending approval.');
+        }
 
-        $fullName = User::formatFullName(
-            $validated['first_name'],
-            $validated['middle_initial'] ?? null,
-            $validated['last_name']
-        );
-
-        $operator = DB::transaction(function () use ($validated, $fullName) {
-            if ($validated['terminal_mode'] === 'new') {
-                $terminal = Stop::create([
-                    'name' => $validated['terminal_name'],
-                    'description' => $validated['terminal_description'] ?? null,
-                    'latitude' => $validated['terminal_latitude'],
-                    'longitude' => $validated['terminal_longitude'],
-                ]);
-            } else {
-                $terminal = Stop::findOrFail($validated['terminal_id']);
-            }
-
-            return User::create([
-                'name' => $fullName,
-                'email' => strtolower(trim($validated['email'])),
-                'phone' => $validated['phone'],
-                'password' => $validated['password'],
-                'role' => 'operator',
-                'terminal_id' => $terminal->id,
-                'is_active' => true,
+        DB::transaction(function () use ($request, $operator, $operatorRequest) {
+            $operatorRequest->update([
+                'status' => OperatorRequest::STATUS_APPROVED,
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
             ]);
+
+            $operator->is_active = true;
+            $operator->save();
         });
 
-        return redirect()->route('system.operators.index')
-            ->with('success', "Terminal operator '{$operator->name}' created successfully.");
+        return back()->with('success', "Terminal operator '{$operator->name}' was approved and can now log in.");
+    }
+
+    public function reject(Request $request, User $operator): RedirectResponse
+    {
+        $this->ensureOperator($operator);
+
+        $operatorRequest = $operator->operatorRequest;
+        if (! $operatorRequest || ! $operatorRequest->isPending()) {
+            return back()->with('error', 'This operator request is no longer pending approval.');
+        }
+
+        DB::transaction(function () use ($request, $operator, $operatorRequest) {
+            $operatorRequest->update([
+                'status' => OperatorRequest::STATUS_REJECTED,
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+            ]);
+
+            $operator->is_active = false;
+            $operator->save();
+        });
+
+        return back()->with('success', "Operator registration request for '{$operator->name}' was declined.");
+    }
+
+    public function updateTerminal(Request $request, User $operator): RedirectResponse
+    {
+        $this->ensureOperator($operator);
+
+        $validated = $request->validate([
+            'terminal_id' => ['nullable', 'integer', 'exists:stops,id'],
+        ]);
+
+        $terminalId = isset($validated['terminal_id']) && $validated['terminal_id'] !== ''
+            ? (int) $validated['terminal_id']
+            : null;
+
+        $operator->assignTerminal($terminalId);
+        $operator->load('terminal');
+
+        if ($terminalId === null) {
+            return back()->with('success', "Terminal assignment removed for '{$operator->name}'.");
+        }
+
+        return back()->with('success', "Assigned '{$operator->name}' to terminal '{$operator->terminal?->name}'.");
     }
 
     public function updateStatus(Request $request, User $operator): RedirectResponse
     {
         $this->ensureOperator($operator);
 
-        $validated = $request->validate([
+        $request->validate([
             'is_active' => ['required', 'boolean'],
         ]);
 
@@ -117,10 +140,17 @@ class OperatorController extends Controller
         ]);
 
         $validated = $request->validate([
-            'phone' => ['required', 'string', 'regex:/^09\d{9}$/', Rule::unique('users', 'phone')->ignore($operator->id)],
+            'phone' => [
+                'required',
+                'string',
+                'regex:/^09\d{9}$/',
+                Rule::unique('users', 'phone')->ignore($operator->id)->where(
+                    fn ($query) => $query->where('role_id', Role::idFor(Role::OPERATOR))
+                ),
+            ],
         ], [
             'phone.regex' => 'Enter a valid Philippine mobile number (e.g. 09123456789).',
-            'phone.unique' => 'An account with this mobile number already exists.',
+            'phone.unique' => 'An operator account with this mobile number already exists.',
         ]);
 
         $operator->phone = $validated['phone'];

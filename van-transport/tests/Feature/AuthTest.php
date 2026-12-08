@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Reservation;
+use App\Models\Role;
 use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -17,7 +18,15 @@ class AuthTest extends TestCase
 
     public function test_login_page_is_accessible_to_guests(): void
     {
-        $this->get('/login')->assertStatus(200)->assertSee('Commuter Log In');
+        $this->get('/login')
+            ->assertStatus(200)
+            ->assertSee('<header', false)
+            ->assertSee('PUP Lopez Van Transport')
+            ->assertSee('Commuter Log In')
+            ->assertDontSee('href="'.route('home').'"', false)
+            ->assertDontSee('aria-label="Mobile navigation"', false)
+            ->assertDontSee('Search Trips')
+            ->assertDontSee('Map &amp; Stops', false);
     }
 
     public function test_register_page_is_accessible_to_guests(): void
@@ -250,14 +259,63 @@ class AuthTest extends TestCase
         $response->assertRedirect(route('reservations.my'));
 
         $this->assertDatabaseHas('users', [
-            'name' => 'New Student',
+            'first_name' => 'New',
+            'last_name' => 'Student',
             'phone' => '09179876543',
-            'role' => 'student',
+            'role_id' => Role::idFor(Role::STUDENT),
             'email' => null,
         ]);
 
         $this->assertAuthenticated();
         $this->assertNull(session('phone_verification'));
+    }
+
+    public function test_student_can_register_with_a_phone_number_used_by_an_operator(): void
+    {
+        $operator = User::factory()->operator()->create([
+            'phone' => '09179871234',
+        ]);
+
+        $this->submitRegistration($operator->phone)
+            ->assertRedirect(route('register.verify'));
+
+        $code = (string) session('phone_verification.code');
+
+        $this->post(route('register.verify.post'), [
+            'code' => $code,
+        ])->assertRedirect(route('reservations.my'));
+
+        $this->assertDatabaseHas('users', [
+            'phone' => $operator->phone,
+            'role_id' => Role::idFor(Role::STUDENT),
+        ]);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $operator->id,
+            'phone' => $operator->phone,
+            'role_id' => Role::idFor(Role::OPERATOR),
+        ]);
+    }
+
+    public function test_student_cannot_register_with_a_phone_number_used_by_another_student(): void
+    {
+        User::factory()->create([
+            'phone' => '09179871235',
+        ]);
+
+        $this->from('/register')
+            ->post('/register', [
+                'first_name' => 'New',
+                'last_name' => 'Student',
+                'phone' => '09179871235',
+                'password' => 'password123',
+                'password_confirmation' => 'password123',
+            ])
+            ->assertSessionHasErrors('phone');
+
+        $this->assertSame(1, User::where('phone', '09179871235')
+            ->where('role_id', Role::idFor(Role::STUDENT))
+            ->count());
     }
 
     public function test_registration_rejects_incorrect_code(): void
@@ -321,7 +379,8 @@ class AuthTest extends TestCase
         ]);
 
         $this->assertDatabaseHas('users', [
-            'name' => 'New Student',
+            'first_name' => 'New',
+            'last_name' => 'Student',
             'phone' => '09171234567',
         ]);
     }

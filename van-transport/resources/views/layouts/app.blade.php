@@ -9,7 +9,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('styles')
 </head>
-<body class="flex flex-col min-h-full font-sans text-slate-800 antialiased bg-slate-50">
+<body class="flex flex-col min-h-full font-sans text-slate-800 antialiased bg-slate-50 overflow-x-hidden">
     @php($hideSiteNav = trim($__env->yieldContent('hide_nav')) !== '')
 
     <!-- Navigation -->
@@ -17,15 +17,27 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between h-16">
                 <div class="flex items-center min-w-0">
-                    <a href="{{ route('home') }}" class="flex items-center space-x-2.5 sm:space-x-3 text-slate-900 group min-w-0">
-                        <div class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-amber-500 flex items-center justify-center text-white font-bold text-base sm:text-lg shadow-sm group-hover:bg-amber-600 transition">
-                            🚐
+                    @if ($hideSiteNav)
+                        <div class="flex items-center space-x-2.5 sm:space-x-3 text-slate-900 min-w-0">
+                            <div class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-amber-500 flex items-center justify-center text-white font-bold text-base sm:text-lg shadow-sm">
+                                🚐
+                            </div>
+                            <div class="min-w-0">
+                                <span class="font-bold text-sm sm:text-lg leading-tight block text-slate-900 truncate">PUP Lopez Van Transport</span>
+                                <span class="text-[11px] sm:text-xs text-slate-500 font-medium block truncate">Commuter Map &amp; Reservation System</span>
+                            </div>
                         </div>
-                        <div class="min-w-0">
-                            <span class="font-bold text-sm sm:text-lg leading-tight block text-slate-900 truncate">PUP Lopez Van Transport</span>
-                            <span class="text-[11px] sm:text-xs text-slate-500 font-medium block truncate">Commuter Map &amp; Reservation System</span>
-                        </div>
-                    </a>
+                    @else
+                        <a href="{{ route('home') }}" class="flex items-center space-x-2.5 sm:space-x-3 text-slate-900 group min-w-0">
+                            <div class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-amber-500 flex items-center justify-center text-white font-bold text-base sm:text-lg shadow-sm group-hover:bg-amber-600 transition">
+                                🚐
+                            </div>
+                            <div class="min-w-0">
+                                <span class="font-bold text-sm sm:text-lg leading-tight block text-slate-900 truncate">PUP Lopez Van Transport</span>
+                                <span class="text-[11px] sm:text-xs text-slate-500 font-medium block truncate">Commuter Map &amp; Reservation System</span>
+                            </div>
+                        </a>
+                    @endif
                 </div>
 
                 @unless ($hideSiteNav)

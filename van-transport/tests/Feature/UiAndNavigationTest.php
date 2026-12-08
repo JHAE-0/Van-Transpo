@@ -89,8 +89,6 @@ class UiAndNavigationTest extends TestCase
             'trip_id' => $trip->id,
             'user_id' => $user->id,
             'travel_date' => $yesterday,
-            'name' => 'Past Rider',
-            'contact_number' => '09175551122',
             'code' => 'EXP999',
             'status' => 'active',
             'seat_number' => $this->availableSeatNumber($trip, $yesterday),

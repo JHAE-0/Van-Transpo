@@ -66,8 +66,6 @@ class DuplicateContactRuleTest extends TestCase
             'trip_id' => $trip->id,
             'user_id' => $user->id,
             'travel_date' => $dateStr,
-            'name' => 'Former Booker',
-            'contact_number' => '09176543210',
             'code' => 'CAN001',
             'status' => 'cancelled',
             'seat_number' => 1,
