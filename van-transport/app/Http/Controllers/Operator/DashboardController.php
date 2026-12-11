@@ -29,7 +29,7 @@ class DashboardController extends Controller
             ->map(function (Trip $trip) use ($dateStr, $today) {
                 $trip->active_reservations_count = $trip->reservations()
                     ->where('travel_date', $dateStr)
-                    ->where('status', 'active')
+                    ->whereIn('status', Reservation::OCCUPIED_STATUSES)
                     ->count();
                 $trip->seats_left = max(0, $trip->capacity - $trip->active_reservations_count);
                 $trip->is_past_cutoff = $trip->isPastCutoff($today);
@@ -45,14 +45,16 @@ class DashboardController extends Controller
             ->pluck('aggregate', 'status');
 
         $activeBookings = (int) ($statusCounts['active'] ?? 0);
+        $boardedBookings = (int) ($statusCounts['boarded'] ?? 0);
+        $occupiedBookings = $activeBookings + $boardedBookings;
         $cancelledBookings = (int) ($statusCounts['cancelled'] ?? 0);
         $noShowBookings = (int) ($statusCounts['no_show'] ?? 0);
-        $totalBookings = $activeBookings + $cancelledBookings + $noShowBookings;
+        $totalBookings = $occupiedBookings + $cancelledBookings + $noShowBookings;
 
         $totalCapacity = (int) $todayTrips->sum('capacity');
-        $seatsLeft = max(0, $totalCapacity - $activeBookings);
+        $seatsLeft = max(0, $totalCapacity - $occupiedBookings);
         $occupancyRate = $totalCapacity > 0
-            ? (int) round($activeBookings / $totalCapacity * 100)
+            ? (int) round($occupiedBookings / $totalCapacity * 100)
             : 0;
 
         return view('operator.dashboard', [
@@ -61,6 +63,8 @@ class DashboardController extends Controller
             'dateStr' => $dateStr,
             'todayTrips' => $todayTrips,
             'activeBookings' => $activeBookings,
+            'boardedBookings' => $boardedBookings,
+            'occupiedBookings' => $occupiedBookings,
             'cancelledBookings' => $cancelledBookings,
             'noShowBookings' => $noShowBookings,
             'totalBookings' => $totalBookings,

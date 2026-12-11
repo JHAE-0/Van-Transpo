@@ -59,9 +59,7 @@
 <div class="relative z-10 w-full max-w-md mx-auto my-4 sm:my-8">
     <div class="bg-white/95 backdrop-blur-xs rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
         <div class="text-center mb-6">
-            <div class="w-12 h-12 rounded-xl bg-amber-500 text-white flex items-center justify-center text-xl mx-auto mb-3 shadow-xs">
-                🚐
-            </div>
+            <img src="{{ asset('images/logo.png') }}" alt="PUP Lopez Van Transport Logo" class="w-14 h-14 rounded-xl bg-white object-contain p-0.5 mx-auto mb-3 shadow-xs border border-slate-200">
             <h1 class="text-2xl font-bold text-slate-900">Commuter Log In</h1>
             <p class="text-xs text-slate-500 mt-1">
                 Log in with your registered mobile number to manage your van reservations.

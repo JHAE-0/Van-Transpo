@@ -32,7 +32,7 @@ class HomeController extends Controller
         $activeCountsByTrip = Reservation::query()
             ->selectRaw('trip_id, COUNT(*) as aggregate')
             ->where('travel_date', $todayStr)
-            ->where('status', 'active')
+            ->whereIn('status', Reservation::OCCUPIED_STATUSES)
             ->groupBy('trip_id')
             ->pluck('aggregate', 'trip_id');
 

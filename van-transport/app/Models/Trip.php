@@ -130,7 +130,7 @@ class Trip extends Model
 
         $activeReservationsCount = $this->reservations()
             ->where('travel_date', $dateStr)
-            ->where('status', 'active')
+            ->whereIn('status', Reservation::OCCUPIED_STATUSES)
             ->count();
 
         return max(0, $this->capacity - $activeReservationsCount);

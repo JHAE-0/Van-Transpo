@@ -19,9 +19,7 @@
                 <div class="flex items-center min-w-0">
                     @if ($hideSiteNav)
                         <div class="flex items-center space-x-2.5 sm:space-x-3 text-slate-900 min-w-0">
-                            <div class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-amber-500 flex items-center justify-center text-white font-bold text-base sm:text-lg shadow-sm">
-                                🚐
-                            </div>
+                            <img src="{{ asset('images/logo.png') }}" alt="PUP Lopez Van Transport Logo" class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-white object-contain p-0.5 border border-slate-200 shadow-sm">
                             <div class="min-w-0">
                                 <span class="font-bold text-sm sm:text-lg leading-tight block text-slate-900 truncate">PUP Lopez Van Transport</span>
                                 <span class="text-[11px] sm:text-xs text-slate-500 font-medium block truncate">Commuter Map &amp; Reservation System</span>
@@ -29,9 +27,7 @@
                         </div>
                     @else
                         <a href="{{ route('home') }}" class="flex items-center space-x-2.5 sm:space-x-3 text-slate-900 group min-w-0">
-                            <div class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-amber-500 flex items-center justify-center text-white font-bold text-base sm:text-lg shadow-sm group-hover:bg-amber-600 transition">
-                                🚐
-                            </div>
+                            <img src="{{ asset('images/logo.png') }}" alt="PUP Lopez Van Transport Logo" class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-white object-contain p-0.5 border border-slate-200 shadow-sm group-hover:opacity-90 transition">
                             <div class="min-w-0">
                                 <span class="font-bold text-sm sm:text-lg leading-tight block text-slate-900 truncate">PUP Lopez Van Transport</span>
                                 <span class="text-[11px] sm:text-xs text-slate-500 font-medium block truncate">Commuter Map &amp; Reservation System</span>

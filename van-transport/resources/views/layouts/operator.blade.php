@@ -16,9 +16,7 @@
             <div class="flex justify-between h-16">
                 <div class="flex items-center space-x-8">
                     <a href="{{ route('operator.dashboard') }}" class="flex items-center space-x-2.5 font-bold text-white text-base">
-                        <span class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center text-white text-sm">
-                            🚐
-                        </span>
+                        <img src="{{ asset('images/logo.png') }}" alt="PUP Lopez Van Transport Logo" class="w-8 h-8 shrink-0 rounded-lg bg-white object-contain p-0.5 ring-1 ring-amber-500/40">
                         <span>Terminal Operator</span>
                     </a>
 

@@ -249,7 +249,7 @@ class User extends Authenticatable
         return $this->reservations()
             ->with(['trip.stop', 'trip.destinationRecord'])
             ->where('travel_date', $dateStr)
-            ->where('status', 'active')
+            ->whereIn('status', Reservation::OCCUPIED_STATUSES)
             ->get()
             ->first(fn (Reservation $reservation) => ! $reservation->isExpired());
     }

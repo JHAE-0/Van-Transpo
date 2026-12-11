@@ -47,8 +47,8 @@
 
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
                 <p class="text-2xs font-semibold uppercase tracking-wider text-emerald-700">Seats Occupied</p>
-                <p class="mt-1 text-2xl font-bold text-emerald-800">{{ $activeBookings }}</p>
-                <p class="text-2xs text-emerald-700">Active seats of {{ $totalCapacity }}</p>
+                <p class="mt-1 text-2xl font-bold text-emerald-800">{{ $occupiedBookings }}</p>
+                <p class="text-2xs text-emerald-700">Active &amp; boarded of {{ $totalCapacity }}</p>
             </div>
         </div>
     </div>

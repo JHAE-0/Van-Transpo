@@ -17,6 +17,10 @@
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-2xs font-bold bg-slate-100 text-slate-700">
                         Cancelled
                     </span>
+                @elseif ($reservation->status === 'boarded')
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-2xs font-bold bg-sky-100 text-sky-800">
+                        Boarded
+                    </span>
                 @elseif ($reservation->status === 'no_show')
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-2xs font-bold bg-rose-100 text-rose-800">
                         Marked No-Show

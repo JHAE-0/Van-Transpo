@@ -155,8 +155,8 @@ CREATE TABLE reservations (
   CONSTRAINT fk_reservations_trip FOREIGN KEY (trip_id) REFERENCES trips (id) ON DELETE CASCADE,
   CONSTRAINT fk_reservations_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
   CONSTRAINT uq_reservations_code UNIQUE (code),
-  CONSTRAINT chk_reservations_status CHECK (status IN ('active', 'cancelled', 'no_show')),
-  CONSTRAINT chk_reservations_active_seat CHECK (status <> 'active' OR seat_number IS NOT NULL)
+  CONSTRAINT chk_reservations_status CHECK (status IN ('active', 'boarded', 'cancelled', 'no_show')),
+  CONSTRAINT chk_reservations_active_seat CHECK (status NOT IN ('active', 'boarded') OR seat_number IS NOT NULL)
 );
 
 CREATE INDEX reservations_trip_date_status_idx
@@ -168,17 +168,17 @@ CREATE INDEX reservations_user_id_idx
 -- One active reservation per user per trip per date
 CREATE UNIQUE INDEX reservations_one_active_per_user
   ON reservations (trip_id, travel_date, user_id)
-  WHERE status = 'active';
+  WHERE status IN ('active', 'boarded');
 
 -- One active reservation per user per travel date across all trips
 CREATE UNIQUE INDEX reservations_one_active_per_user_date
   ON reservations (user_id, travel_date)
-  WHERE status = 'active';
+  WHERE status IN ('active', 'boarded');
 
 -- Two active bookings cannot hold the same seat on the same trip and date
 CREATE UNIQUE INDEX reservations_unique_active_seat
   ON reservations (trip_id, travel_date, seat_number)
-  WHERE status = 'active' AND seat_number IS NOT NULL;
+  WHERE status IN ('active', 'boarded') AND seat_number IS NOT NULL;
 
 -- ---------------------------------------------------------------------------
 -- Database-backed sessions and cache (required for stateless deployments)

@@ -2,8 +2,10 @@
 
 @section('title', 'Terminal Operator Log In - PUP Lopez Van Transport')
 @section('header_class', 'bg-slate-900 border-b border-slate-800')
-@section('brand_badge_class', 'bg-amber-500')
-@section('brand_icon', '🚐')
+@section('brand_badge_class', 'bg-white p-0.5 overflow-hidden')
+@section('brand_icon')
+    <img src="{{ asset('images/logo.png') }}" alt="PUP Lopez Van Transport Logo" class="w-full h-full object-contain">
+@endsection
 @section('brand_title', 'Terminal Operator')
 
 @section('content')
@@ -61,9 +63,7 @@
 <div class="relative z-10 max-w-md mx-auto my-8">
     <div class="bg-white/95 backdrop-blur-xs rounded-2xl p-8 border border-slate-200 shadow-2xs">
         <div class="text-center mb-6">
-            <div class="w-12 h-12 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center text-xl mx-auto mb-3 shadow-xs">
-                🚐
-            </div>
+            <img src="{{ asset('images/logo.png') }}" alt="PUP Lopez Van Transport Logo" class="w-14 h-14 rounded-xl bg-white object-contain p-0.5 mx-auto mb-3 shadow-xs border border-slate-200">
             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-2xs font-bold bg-amber-100 text-amber-800 mb-2">
                 Operator Portal
             </span>

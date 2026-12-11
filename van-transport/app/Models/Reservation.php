@@ -14,6 +14,9 @@ class Reservation extends Model
 
     protected $table = 'reservations';
 
+    /** @var array<int, string> */
+    public const OCCUPIED_STATUSES = ['active', 'boarded'];
+
     protected $fillable = [
         'trip_id',
         'user_id',

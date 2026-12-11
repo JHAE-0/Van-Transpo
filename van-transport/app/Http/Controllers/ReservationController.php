@@ -83,7 +83,7 @@ class ReservationController extends Controller
         $occupiedSeats = Reservation::query()
             ->where('trip_id', $trip->id)
             ->where('travel_date', $travelDate->toDateString())
-            ->where('status', 'active')
+            ->whereIn('status', Reservation::OCCUPIED_STATUSES)
             ->whereNotNull('seat_number')
             ->pluck('seat_number')
             ->map(fn ($seat) => (int) $seat)
@@ -153,10 +153,10 @@ class ReservationController extends Controller
                     throw new \DomainException('Reservations for this departure have closed (cutoff is 15 minutes before departure).');
                 }
 
-                // Count active reservations under lock
+                // Count occupied reservations under lock
                 $activeReservationsCount = Reservation::where('trip_id', $lockedTrip->id)
                     ->where('travel_date', $travelDateStr)
-                    ->where('status', 'active')
+                    ->whereIn('status', Reservation::OCCUPIED_STATUSES)
                     ->count();
 
                 if ($activeReservationsCount >= $lockedTrip->capacity) {
@@ -168,7 +168,7 @@ class ReservationController extends Controller
                 $activeReservationsForDate = Reservation::with(['trip.destinationRecord'])
                     ->where('user_id', $user->id)
                     ->where('travel_date', $travelDateStr)
-                    ->where('status', 'active')
+                    ->whereIn('status', Reservation::OCCUPIED_STATUSES)
                     ->get();
 
                 // Enforce one active reservation per student per travel date across all trips and seats.
@@ -201,7 +201,7 @@ class ReservationController extends Controller
 
                 $hasSeatConflict = Reservation::where('trip_id', $lockedTrip->id)
                     ->where('travel_date', $travelDateStr)
-                    ->where('status', 'active')
+                    ->whereIn('status', Reservation::OCCUPIED_STATUSES)
                     ->where('seat_number', $seatNumber)
                     ->lockForUpdate()
                     ->exists();
@@ -339,6 +339,10 @@ class ReservationController extends Controller
 
         if ($reservation->status === 'no_show') {
             return back()->with('error', 'This reservation is marked as no-show and cannot be cancelled.');
+        }
+
+        if ($reservation->status === 'boarded') {
+            return back()->with('error', 'This reservation is already marked as boarded and cannot be cancelled.');
         }
 
         if ($reservation->isExpired()) {

@@ -56,7 +56,7 @@ class ReservationController extends Controller
                     ->get();
 
                 $occupiedSeats = $reservations
-                    ->where('status', 'active')
+                    ->whereIn('status', Reservation::OCCUPIED_STATUSES)
                     ->whereNotNull('seat_number')
                     ->pluck('seat_number')
                     ->map(fn ($seat) => (int) $seat)
@@ -64,7 +64,7 @@ class ReservationController extends Controller
                     ->all();
 
                 $seatOccupants = $reservations
-                    ->where('status', 'active')
+                    ->whereIn('status', Reservation::OCCUPIED_STATUSES)
                     ->whereNotNull('seat_number')
                     ->mapWithKeys(fn (Reservation $reservation) => [
                         (int) $reservation->seat_number => $reservation->name,
@@ -76,7 +76,7 @@ class ReservationController extends Controller
         $occupiedCounts = Reservation::query()
             ->whereIn('trip_id', $trips->pluck('id'))
             ->where('travel_date', $selectedDate->toDateString())
-            ->where('status', 'active')
+            ->whereIn('status', Reservation::OCCUPIED_STATUSES)
             ->selectRaw('trip_id, count(*) as aggregate')
             ->groupBy('trip_id')
             ->pluck('aggregate', 'trip_id');
@@ -114,15 +114,18 @@ class ReservationController extends Controller
         abort_if($reservation->trip === null || $reservation->trip->stop_id !== $terminal->id, 404);
 
         $validated = $request->validate([
-            'status' => ['required', 'in:active,cancelled,no_show'],
+            'status' => ['required', 'in:active,boarded,cancelled,no_show'],
         ]);
 
-        if ($validated['status'] === 'active' && $reservation->status !== 'active') {
+        $targetOccupiesSeat = in_array($validated['status'], Reservation::OCCUPIED_STATUSES, true);
+        $currentlyOccupiesSeat = in_array($reservation->status, Reservation::OCCUPIED_STATUSES, true);
+
+        if ($targetOccupiesSeat && ! $currentlyOccupiesSeat) {
             $trip = $reservation->trip;
 
             $activeCount = Reservation::where('trip_id', $reservation->trip_id)
                 ->where('travel_date', $reservation->travel_date)
-                ->where('status', 'active')
+                ->whereIn('status', Reservation::OCCUPIED_STATUSES)
                 ->count();
 
             if ($activeCount >= $trip->capacity) {
@@ -132,7 +135,7 @@ class ReservationController extends Controller
             if ($reservation->user_id !== null) {
                 $hasAnotherActiveOnDate = Reservation::where('user_id', $reservation->user_id)
                     ->where('travel_date', $reservation->travel_date)
-                    ->where('status', 'active')
+                    ->whereIn('status', Reservation::OCCUPIED_STATUSES)
                     ->where('id', '!=', $reservation->id)
                     ->exists();
 
@@ -151,7 +154,7 @@ class ReservationController extends Controller
 
             $seatTaken = Reservation::where('trip_id', $reservation->trip_id)
                 ->where('travel_date', $reservation->travel_date)
-                ->where('status', 'active')
+                ->whereIn('status', Reservation::OCCUPIED_STATUSES)
                 ->where('seat_number', $reservation->seat_number)
                 ->where('id', '!=', $reservation->id)
                 ->exists();
@@ -185,7 +188,7 @@ class ReservationController extends Controller
 
         $occupied = Reservation::where('trip_id', $trip->id)
             ->where('travel_date', $dateStr)
-            ->where('status', 'active')
+            ->whereIn('status', Reservation::OCCUPIED_STATUSES)
             ->whereNotNull('seat_number')
             ->pluck('seat_number')
             ->map(fn ($seat) => (int) $seat)

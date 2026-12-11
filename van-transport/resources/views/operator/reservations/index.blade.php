@@ -103,6 +103,9 @@
                     <span class="px-2.5 py-1 rounded-lg bg-emerald-100 font-semibold text-emerald-800">
                         Active: {{ $reservations->where('status', 'active')->count() }}
                     </span>
+                    <span class="px-2.5 py-1 rounded-lg bg-sky-100 font-semibold text-sky-800">
+                        Boarded: {{ $reservations->where('status', 'boarded')->count() }}
+                    </span>
                 </div>
             </div>
 
@@ -122,7 +125,7 @@
                     <div class="lg:col-span-5">
                         <h3 class="text-sm font-bold text-slate-900 mb-2">Seat Assignments</h3>
                         @php
-                            $activeWithSeats = $reservations->where('status', 'active')->whereNotNull('seat_number')->sortBy('seat_number');
+                            $activeWithSeats = $reservations->whereIn('status', \App\Models\Reservation::OCCUPIED_STATUSES)->whereNotNull('seat_number')->sortBy('seat_number');
                         @endphp
                         @if ($activeWithSeats->isEmpty())
                             <p class="text-xs text-slate-500 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
@@ -139,7 +142,7 @@
                             </ul>
                         @endif
                         <p class="mt-3 text-2xs text-slate-400">
-                            Occupied seats reflect active reservations only. Cancelled and no-show seats are released.
+                            Occupied seats reflect active and boarded reservations. Cancelled and no-show seats are released.
                         </p>
                     </div>
                 </div>
@@ -162,6 +165,8 @@
                             <div>
                                 @if ($res->status === 'active')
                                     <span class="inline-flex px-2 py-0.5 rounded-full text-2xs font-bold bg-emerald-100 text-emerald-800">Active</span>
+                                @elseif ($res->status === 'boarded')
+                                    <span class="inline-flex px-2 py-0.5 rounded-full text-2xs font-bold bg-sky-100 text-sky-800">Boarded</span>
                                 @elseif ($res->status === 'no_show')
                                     <span class="inline-flex px-2 py-0.5 rounded-full text-2xs font-bold bg-rose-100 text-rose-800">No-Show</span>
                                 @elseif ($res->status === 'cancelled')
@@ -173,6 +178,14 @@
                             <span class="text-2xs text-slate-400">Booked {{ $res->created_at->format('M j, h:i A') }}</span>
                             <div class="space-x-1">
                                 @if ($res->status === 'active')
+                                    <form action="{{ route('operator.reservations.update_status', $res->id) }}" method="POST" class="inline-block">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="status" value="boarded">
+                                        <button type="submit" class="px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-2xs font-semibold cursor-pointer">
+                                            Boarded
+                                        </button>
+                                    </form>
                                     <form action="{{ route('operator.reservations.update_status', $res->id) }}" method="POST" class="inline-block">
                                         @csrf
                                         @method('PATCH')
@@ -237,6 +250,10 @@
                                         <span class="inline-flex px-2 py-0.5 rounded-full text-2xs font-bold bg-emerald-100 text-emerald-800">
                                             Active
                                         </span>
+                                    @elseif ($res->status === 'boarded')
+                                        <span class="inline-flex px-2 py-0.5 rounded-full text-2xs font-bold bg-sky-100 text-sky-800">
+                                            Boarded
+                                        </span>
                                     @elseif ($res->status === 'no_show')
                                         <span class="inline-flex px-2 py-0.5 rounded-full text-2xs font-bold bg-rose-100 text-rose-800">
                                             No-Show
@@ -252,6 +269,18 @@
                                 </td>
                                 <td class="no-print py-3 px-4 text-right space-x-1 whitespace-nowrap">
                                     @if ($res->status === 'active')
+                                        <form action="{{ route('operator.reservations.update_status', $res->id) }}" method="POST" class="inline-block">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="status" value="boarded">
+                                            <button
+                                                type="submit"
+                                                class="px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-2xs font-semibold cursor-pointer"
+                                            >
+                                                Boarded
+                                            </button>
+                                        </form>
+
                                         <form action="{{ route('operator.reservations.update_status', $res->id) }}" method="POST" class="inline-block">
                                             @csrf
                                             @method('PATCH')

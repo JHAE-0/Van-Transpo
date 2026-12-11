@@ -29,6 +29,10 @@
                 <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 mb-2">
                     Cancelled
                 </span>
+            @elseif ($status === 'boarded')
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800 mb-2">
+                    Boarded
+                </span>
             @elseif ($status === 'no_show')
                 <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 mb-2">
                     Marked No-Show
